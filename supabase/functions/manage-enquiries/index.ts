@@ -1,8 +1,9 @@
 import { cors, respond, withSiteCors } from '../_shared/common.ts';
-import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.120.1';
+import { checkDelivery } from '../_shared/customer-email.ts';
 import { deliverNotification } from '../_shared/deliver-notification.ts';
 
-const handleRequest = async (request) => {
+const handleRequest = async (request: Request) => {
   if (request.method === 'OPTIONS') return new Response(null, { headers: cors });
   if (request.method !== 'POST') return respond({ error: 'Method not allowed' }, 405);
   try {
@@ -31,7 +32,7 @@ const handleRequest = async (request) => {
     const action = String(input.action || '');
     const rpc = async (name: string, args: Record<string, unknown> = {}) => {
       const { data, error } = await database.rpc(name, args);
-      if (error) { console.error('Admin RPC error', name, error.code, error.message); throw new Error('Unable to complete this action. Refresh and check the current record state.'); }
+      if (error) { console.error('Admin RPC error', name, error.code); throw new Error('Unable to complete this action. Refresh and check the current record state.'); }
       return data;
     };
     const requireOwner = () => {
@@ -44,7 +45,7 @@ const handleRequest = async (request) => {
       const privileged = service();
       const { data: enquiry, error } = await privileged.from('enquiries')
         .select('id,reference,customer_name,customer_email,status,sharn_notes,fulfilment')
-        .eq('id', enquiryId).single();
+        .eq('id', enquiryId).is('deleted_at', null).is('auto_declined_at', null).single();
       if (error || !enquiry || !['confirmed','declined'].includes(enquiry.status))
         throw new Error('No completed decision found');
       if (enquiry.status === 'declined') {
@@ -55,7 +56,7 @@ const handleRequest = async (request) => {
       }
       const { data: order, error: orderError } = await privileged.from('orders')
         .select('order_reference,agreed_date,agreed_time,total_pence,fulfilment')
-        .eq('enquiry_id', enquiryId).single();
+        .eq('enquiry_id', enquiryId).is('deleted_at', null).eq('status', 'approved').single();
       if (orderError || !order) throw new Error('Approved order unavailable for email');
       const delivery = await deliverNotification(privileged, enquiryId, enquiry.customer_email || '', {
         kind: 'approved', name: enquiry.customer_name, reference: enquiry.reference,
@@ -64,7 +65,7 @@ const handleRequest = async (request) => {
       }, retry);
       if (delivery.sent) {
         try { await rpc('admin_mark_notified', { p_enquiry_id: enquiryId, p_method: 'email' }); }
-        catch (auditError) { console.error('Email sent, but order notification audit update failed', auditError); }
+        catch (auditError) { console.error('Order notification audit update failed'); }
       }
       return delivery;
     };
@@ -77,9 +78,24 @@ const handleRequest = async (request) => {
       const data = await rpc('admin_paginated_enquiries', {
         p_offset: offset, p_limit: limit, p_status: selected, p_search: search
       });
+      // Batch email health for this page. Do not return recipient addresses or provider IDs.
+      const ids = data.enquiries.map((item: {id:string}) => item.id);
+      let emailAttentionCount: number | null = 0;
+      if (ids.length) {
+        try {
+          const {data: events,error} = await service().from('customer_email_notifications')
+            .select('enquiry_id,status,attempted_at').in('enquiry_id',ids).in('status',['pending','failed']);
+          if (error) throw error;
+          const attention = events.filter((item: {status:string;attempted_at:string}) =>
+            item.status === 'failed' || Date.parse(item.attempted_at) < Date.now() - 5*60*1000);
+          emailAttentionCount = attention.length;
+          const flagged = new Set(attention.map((event: {enquiry_id:string}) => event.enquiry_id));
+          data.enquiries = data.enquiries.map((item: {id:string}) => ({ ...item, emailAttention:flagged.has(item.id) }));
+        } catch { emailAttentionCount = null; }
+      }
       // Only after JWT, verified email and active admin checks. Report configuration
       // presence only; never expose API keys or connection secrets.
-      return respond({ ...data, administrator: administrator.display_name, adminRole: administrator.role,
+      return respond({ ...data, emailAttentionCount, administrator: administrator.display_name, adminRole: administrator.role,
         emailSecretConfigured: Boolean(Deno.env.get('RESEND_API_KEY')?.trim()) });
     }
     if (action === 'statistics') return respond({ statistics: await rpc('admin_business_statistics') });
@@ -157,6 +173,23 @@ const handleRequest = async (request) => {
       }) });
     }
     if (!/^[0-9a-f-]{36}$/i.test(id)) return respond({ error: 'Invalid enquiry or order reference' }, 400);
+    if (action === 'email-status') {
+      const privileged = service();
+      const {data: current,error: lookupError} = await privileged.from('enquiries').select('id')
+        .eq('id',id).is('deleted_at',null).maybeSingle();
+      if (lookupError || !current) return respond({error:'Active enquiry not found.'},404);
+      const {data: rows,error} = await privileged.from('customer_email_notifications')
+        .select('kind,status,provider_message_id,attempted_at').eq('enquiry_id',id).order('attempted_at');
+      if (error) throw error;
+      const messages = [];
+      for (const row of rows) {
+        const status = row.status === 'sent' ? await checkDelivery(row.provider_message_id || '') :
+          row.status === 'pending' && Date.parse(row.attempted_at) < Date.now() - 5*60*1000 ?
+            'unconfirmed, check Resend before retrying' : row.status;
+        messages.push({kind:row.kind,status});
+      }
+      return respond({messages});
+    }
     // Admin-authorised backfill for acknowledgments that failed before the
     // service-role audit permissions were corrected. Never re-send if already
     // sent or currently in progress; uniqueness is also enforced in the DB.
@@ -164,7 +197,7 @@ const handleRequest = async (request) => {
       const privileged = service();
       const { data: enquiry, error: enquiryError } = await privileged.from('enquiries')
         .select('id,reference,customer_name,customer_email')
-        .eq('id', id).single();
+        .eq('id', id).is('deleted_at',null).eq('status','pending').single();
       if (enquiryError || !enquiry) return respond({ error: 'Enquiry not found.' }, 404);
       const { data: existing, error: auditError } = await privileged.from('customer_email_notifications')
         .select('status').eq('enquiry_id', id).eq('kind', 'acknowledgment').maybeSingle();
@@ -191,12 +224,17 @@ const handleRequest = async (request) => {
       const date = String(input.confirmedDate || ''), time = String(input.confirmedTime || '');
       const total = Number(input.finalTotalPence), notes = String(input.notes || '').trim();
       if (notes.length > 1500 || (action === 'confirm' && (!/^\d{4}-\d{2}-\d{2}$/.test(date) ||
-        time.length > 100 || !Number.isSafeInteger(total) || total < 0 || total > 100000000)))
+        !time.trim() || time.length > 100 || typeof input.finalTotalPence !== 'number' ||
+        !Number.isSafeInteger(total) || total < 1 || total > 100000000)))
         return respond({ error: 'Invalid order details' }, 400);
       if (action === 'confirm' && (input.detailsConfirmed !== true || input.customerContacted !== true))
         return respond({ error: 'Confirm you have contacted the customer and agreed all order details before approving.' }, 400);
       if (action === 'decline' && (notes.length < 10 || notes.length > 500))
         return respond({ error: 'Provide a clear decline reason (10–500 characters) for the customer email.' }, 400);
+      const {data: active,error: lookupError} = await database.from('enquiries')
+        .select('id').eq('id',id).is('deleted_at',null).eq('status','pending').maybeSingle();
+      if (lookupError) throw lookupError;
+      if (!active) return respond({error:'Enquiry no longer pending. Refresh the dashboard.'},409);
       const decision = await rpc('admin_decide_enquiry', {
         p_id: id, p_action: action, p_date: action === 'confirm' ? date : null,
         p_time: action === 'confirm' ? time : null,
@@ -205,7 +243,7 @@ const handleRequest = async (request) => {
       });
       let notification = { sent: false, status: 'failed' };
       try { notification = await notifyDecision(id); }
-      catch (deliveryError) { console.error('Decision notification queue error', deliveryError); }
+      catch (deliveryError) { console.error('Decision notification queue error'); }
       return respond({ ...decision, notification });
     }
     if (action === 'log-reply') {
@@ -225,7 +263,7 @@ const handleRequest = async (request) => {
     }
     return respond({ error: 'Invalid action' }, 400);
   } catch (error) {
-    console.error('manage-enquiries error', error);
+    console.error('Unable to complete admin operation');
     return respond({ error: 'Unable to process your request. Please try again or contact the site owner.' }, 500);
   }
 };

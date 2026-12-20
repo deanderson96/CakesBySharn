@@ -2,6 +2,8 @@
 <html lang="en-GB">
 <head>
   <meta charset="utf-8">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; object-src 'none'; frame-src 'none'; form-action 'none'; script-src 'self'; connect-src 'self' https://jvnlcbxdlsvhstoivtta.supabase.co; style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; worker-src 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#0db9be">
   <meta name="description" content="Cakes by Sharn — traditional home baking, afternoon teas, celebration cakes, cupcakes, loaves and sweet treats made to order.">
@@ -16,10 +18,10 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;600;700&family=DM+Serif+Display&family=Dancing+Script:wght@600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=20261118enterprise1">
+  <link rel="stylesheet" href="styles.css?v=20261220a">
   <script defer src="order-config.js?v=20261115a"></script>
   <script defer src="catalog.js?v=20261117a"></script>
-  <script defer src="app.js?v=20261118enquiry1"></script>
+  <script defer src="app.js?v=20261220a"></script>
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
@@ -161,19 +163,20 @@
           </div>
           <div class="enquiry-panel enquiry-details">
             <h3>Your details</h3><p class="enquiry-intro">For a custom cake, describe what you need in the requirements box instead of selecting an item.</p>
-            <form id="enquiry-form" novalidate>
+            <p id="enquiry-fallback" class="drawer-note">If the form is unavailable, email <a href="mailto:cakesbysharnx@hotmail.com">cakesbysharnx@hotmail.com</a> to make an enquiry.</p>
+            <form id="enquiry-form" method="post" novalidate>
           <p class="enquiry-error" id="enquiry-error" role="alert" tabindex="-1" hidden></p>
-        <div class="form-field"><label for="customer-name">Your name <span>(required)</span></label><input id="customer-name" name="name" type="text" autocomplete="name" placeholder="Your name"></div>
+        <div class="form-field"><label for="customer-name">Your name <span>(required)</span></label><input id="customer-name" name="name" maxlength="120" required type="text" autocomplete="name" placeholder="Your name"></div>
         <div class="form-field" id="contact-email-field"><label for="customer-email">Email address <span>(required)</span></label><input id="customer-email" name="email" type="email" autocomplete="email" maxlength="254" placeholder="you@example.com" required></div>
         <div class="form-field" id="contact-mobile-field"><label for="customer-mobile">UK mobile number <span>(required)</span></label><input id="customer-mobile" name="mobile" type="tel" autocomplete="tel" inputmode="tel" maxlength="40" placeholder="07700 900123" aria-describedby="mobile-help" required><small id="mobile-help">UK mobile only, e.g. 07700 900123 or +44 7700 900123.</small></div>
         <div class="form-field"><label for="fulfilment-method">Collection or delivery</label><select id="fulfilment-method" name="fulfilment"><option value="collection">Collection</option><option value="delivery">Delivery</option></select></div>
         <div class="form-field" id="delivery-address-field" hidden><label for="delivery-address">Delivery address</label><textarea id="delivery-address" name="deliveryAddress" rows="2" maxlength="500" placeholder="Address and postcode"></textarea></div>
-        <div class="form-field"><label for="preferred-date">Preferred date <span>(required)</span></label><input id="preferred-date" name="preferredDate" type="date"></div>
-        <div class="form-field"><label for="order-notes">Your requirements <span>(optional if you selected items)</span></label><textarea id="order-notes" name="notes" rows="4" placeholder="Cake theme, personalisation, questions, dietary requirements…"></textarea></div>
-        <div id="online-enquiry-panel" hidden><div class="enquiry-honeypot" aria-hidden="true"><label>Website <input id="enquiry-website" name="website" type="text" tabindex="-1" autocomplete="off"></label></div><button class="button button-primary enquiry-email" type="button" id="submit-online-enquiry">Submit online enquiry</button><p class="enquiry-email-help">Sharn will review the final price and date before approving an order. An on-screen reference confirms receipt. We will email an acknowledgment to your email address when your enquiry is received. Please also save your on-screen reference in case email delivery is delayed.</p><p class="enquiry-email-help">When submitting online, your name, email address, mobile number, order details and any delivery address are sent to our enquiry service and used to respond and manage your order. We do not use these details for marketing. Contact <a href="mailto:cakesbysharnx@hotmail.com">cakesbysharnx@hotmail.com</a> with questions about your information.</p><p id="online-enquiry-result" class="enquiry-result" role="status" aria-live="polite" aria-atomic="true"></p></div>
+        <div class="form-field"><label for="preferred-date">Preferred date <span>(required)</span></label><input id="preferred-date" name="preferredDate" type="date" required></div>
+        <div class="form-field"><label for="order-notes">Your requirements <span>(optional if you selected items)</span></label><textarea id="order-notes" name="notes" maxlength="3000" rows="4" placeholder="Cake theme, personalisation or questions…"></textarea></div>
+        <div id="online-enquiry-panel" hidden><div class="enquiry-honeypot" aria-hidden="true"><label>Website <input id="enquiry-website" name="website" type="text" tabindex="-1" autocomplete="off"></label></div><button class="button button-primary enquiry-email" type="button" id="submit-online-enquiry">Submit online enquiry</button><p class="enquiry-email-help">Sharn will review the final price and date before approving an order. An on-screen reference confirms receipt. We’ll send a receipt by email when we receive your enquiry. Please also save your on-screen reference in case email delivery is delayed.</p><p class="enquiry-email-help">When submitting online, your name, email address, mobile number, order details and any delivery address are sent to our enquiry service and used to respond and manage your order. We do not use these details for marketing. Contact <a href="mailto:cakesbysharnx@hotmail.com">cakesbysharnx@hotmail.com</a> with questions about your information.</p><p id="online-enquiry-result" class="enquiry-result" role="status" aria-live="polite" aria-atomic="true"></p></div>
         <p class="drawer-note">Submitting an enquiry does not confirm an order. Our team will review availability and final pricing, then contact you using the email address or mobile number provided.</p>
         <p class="enquiry-privacy-note">We use the details you provide to review and manage your request and send service updates. Read our <a href="privacy.html">privacy notice</a>.</p>
-      <p class="allergen-note"><strong>Allergies or dietary requirements?</strong> Include these in your message and ask Sharn for ingredient and allergen information before ordering.</p>
+      <p class="allergen-note"><strong>Allergies or dietary requirements?</strong> Ask Sharn about ingredients and allergens before agreeing your order. Please discuss any allergies directly with Sharn and keep medical details out of this form.</p>
         </form>
           </div>
         </div>
