@@ -63,6 +63,26 @@ def run():
                                 .slice(0, 5).map(el => el.tagName.toLowerCase() + '.' + el.className)
                         })""")
                         assert layout["documentWidth"] <= layout["viewportWidth"] + 2, (engine, width, "horizontal overflow", layout)
+                        assert page.locator("#menu-filters button").count() == 5
+                        assert page.locator("#menu-groups [data-add]").count() == 19
+                        assert page.locator("#basket-trigger").is_hidden()
+                        assert "Dumbarton" in page.locator(".service-strip").inner_text()
+                        from layout_review import review
+                        review(page, "home", width)
+                        page.locator('[data-filter="cupcakes"]').click()
+                        assert page.locator("#menu-groups [data-add]").count() == 4
+                        assert "7-inch" not in page.locator("#menu-groups").inner_text()
+                        page.locator('[data-filter="celebration-cakes"]').click()
+                        assert "7-inch" in page.locator("#menu-groups").inner_text()
+                        page.locator("#menu-groups [data-cake]").click()
+                        assert "#enquiry" in page.url
+                        page.locator(".hero [data-cake]").click()
+                        assert page.locator("#basket-count").text_content() == "1"
+                        assert "£45.00" in page.locator("#basket-total").inner_text()
+                        page.locator('[data-delta="-1"]').click()
+                        assert page.locator("#basket-total").is_hidden()
+                        page.locator("#all-bakes").click()
+                        assert page.locator("#menu-groups [data-add]").count() == 19
                         page.locator('[data-add="loaves:0"]').click()
                         page.locator('[data-add="loaves:0"]').click()
                         assert page.locator("#basket-count").text_content() == "2", (engine, width, "basket count")
@@ -72,6 +92,15 @@ def run():
                         assert page.locator("#contact-email-field").is_visible()
                         assert page.locator("#contact-mobile-field").is_visible()
                         assert page.locator("#contact-method").count() == 0
+                        page.locator("#fulfilment-method").select_option("delivery")
+                        assert page.locator("#delivery-address").is_visible()
+                        page.locator("#preferred-date").fill((date.today() + timedelta(days=3)).isoformat())
+                        assert "less than two weeks" in page.locator("#date-guidance").inner_text()
+                        page.locator("#submit-online-enquiry").click()
+                        assert "postcode" in page.locator("#enquiry-error").inner_text()
+                        page.locator("#delivery-address").fill("Test street, TEST 123")
+                        page.locator("#fulfilment-method").select_option("collection")
+                        assert page.locator("#delivery-address").is_hidden()
                         page.locator("#customer-email").fill("not-an-email")
                         page.locator("#customer-mobile").fill("07123")
                         page.locator("#customer-name").fill("Test customer")
@@ -88,6 +117,9 @@ def run():
                         page.locator("#submit-online-enquiry").click()
                         page.locator("#online-enquiry-result").get_by_text("CBS-TEST123456", exact=True).wait_for()
                         assert len(submissions) == 2
+                        assert submissions[0]["deliveryAddress"] is None
+                        assert page.locator("#enquiry-form .enquiry-fields").is_hidden()
+                        assert page.locator("#submit-online-enquiry").is_disabled()
                         assert submissions[0]["requestId"] and submissions[0] == submissions[1]
                         receipt = page.locator("#online-enquiry-result").inner_text()
                         assert "Your enquiry has been received" in receipt, (engine, width, "receipt missing")
@@ -110,7 +142,20 @@ def run():
                         page.locator("#order-notes").fill("A custom cake enquiry, please")
                         page.locator("#preferred-date").fill("2020-01-01")
                         page.locator("#submit-online-enquiry").click()
-                        assert page.locator("#enquiry-error").is_visible(), (engine, width, "past date allowed")
+                        assert "future date" in page.locator("#enquiry-error").inner_text(), (engine, width, "past date allowed")
+                        assert not errors, errors
+                        page.locator("#preferred-date").fill((date.today() + timedelta(days=15)).isoformat())
+                        assert "less than" not in page.locator("#date-guidance").inner_text()
+                        page.locator("#customer-name").fill("Test customer")
+                        page.locator("#customer-email").fill("test@example.invalid")
+                        page.locator("#customer-mobile").fill("07700 900123")
+                        page.locator("#fulfilment-method").select_option("delivery")
+                        page.locator("#delivery-address").fill("Test address, Test postcode")
+                        page.locator("#submit-online-enquiry").click()
+                        page.locator("#online-enquiry-result.enquiry-result--success").wait_for()
+                        assert len(submissions) == 3 and not submissions[2]["items"]
+                        assert submissions[2]["deliveryAddress"] == "Test address, Test postcode"
+                        assert submissions[2]["requestId"] != submissions[0]["requestId"]
                         page.reload(wait_until="domcontentloaded")
                         # The floating shortcut is intentionally hidden over the enquiry section.
                         # inner_text() returns an empty string for hidden elements in browsers.

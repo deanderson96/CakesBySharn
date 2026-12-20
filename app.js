@@ -13,8 +13,12 @@ const groupsElement = document.querySelector('#menu-groups');
 const basketItemsElement = document.querySelector('#basket-items');
 const basketCountElement = document.querySelector('#basket-count');
 const basketTotalElement = document.querySelector('#basket-total');
-const menuToggle = document.querySelector('.mobile-menu-toggle');
-const mainNav = document.querySelector('#site-nav');
+const enquirySection = document.querySelector('#enquiry');
+const enquiryShortcut = document.querySelector('#basket-trigger');
+const menuLabel = document.querySelector('#menu-label');
+const allBakes = document.querySelector('#all-bakes');
+const dateGuidance = document.querySelector('#date-guidance');
+let received = false;
 const toastElement = document.querySelector('#toast');
 const enquiryError = document.querySelector('#enquiry-error');
 const notesField = document.querySelector('#order-notes');
@@ -31,7 +35,18 @@ function localToday() {
     timeZone: 'Europe/London', year: 'numeric', month: '2-digit', day: '2-digit'
   }).format(new Date());
 }
-function setMinimumDate() { dateField.min = localToday(); }
+// Dates are calendar dates in the bakery's timezone, including across clock changes.
+function setMinimumDate() {
+  dateField.min = localToday();
+  const leadDate = new Date(dateField.min + 'T12:00:00Z');
+  leadDate.setUTCDate(leadDate.getUTCDate() + 14);
+  const early = dateField.value && dateField.value >= dateField.min &&
+    dateField.value < leadDate.toISOString().slice(0,10);
+  dateGuidance.classList.toggle('short-notice', Boolean(early));
+  dateGuidance.textContent = early
+    ? 'This is less than two weeks away. You can still ask and Sharn will check availability.'
+    : 'Please allow two weeks’ notice.';
+}
 function clearEnquiryError() {
   enquiryError.hidden = true;
   enquiryError.textContent = '';
@@ -40,12 +55,38 @@ function clearEnquiryError() {
 function showEnquiryError(message, field) {
   enquiryError.textContent = message;
   enquiryError.hidden = false;
-  if (field) field.setAttribute('aria-invalid', 'true');
-  enquiryError.focus();
+  if (field) field.after(enquiryError);
+  if (field) {
+    field.setAttribute('aria-invalid', 'true');
+    field.setAttribute('aria-errormessage','enquiry-error');
+    field.focus();
+  } else enquiryError.focus();
 }
 function validateEnquiry() {
   clearEnquiryError();
   setMinimumDate();
+  if (!dateField.value) {
+    showEnquiryError('Choose a preferred date.', dateField);
+    return false;
+  }
+  if (dateField.value < dateField.min || Number.isNaN(Date.parse(dateField.value))) {
+    showEnquiryError('Choose today or a future date.', dateField);
+    return false;
+  }
+  const address = document.querySelector('#delivery-address');
+  if (fulfilmentField.value === 'delivery' && address.value.trim().length < 10) {
+    showEnquiryError('Enter your delivery address and postcode.', address);
+    return false;
+  }
+  if (!Object.keys(cart).length && notesField.value.trim().length < 10) {
+    showEnquiryError('Add an item or describe your request in at least 10 characters.', notesField);
+    return false;
+  }
+  const name = document.querySelector('#customer-name');
+  if (!name.value.trim()) {
+    showEnquiryError('Enter your name.', name);
+    return false;
+  }
   const email = emailField.value.trim();
   const mobile = normalizedUkMobile(mobileField.value.trim());
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) {
@@ -56,14 +97,6 @@ function validateEnquiry() {
     showEnquiryError('Enter a valid UK mobile number, such as 07700 900123.', mobileField);
     return false;
   }
-  if (!Object.keys(cart).length && notesField.value.trim().length < 10) {
-    showEnquiryError('Add an item or describe your request in at least 10 characters.', notesField);
-    return false;
-  }
-  if (dateField.value && (dateField.value < dateField.min || Number.isNaN(Date.parse(dateField.value)))) {
-    showEnquiryError('Choose today or a future date.', dateField);
-    return false;
-  }
   return true;
 }
 function priceText(item) {
@@ -71,40 +104,76 @@ function priceText(item) {
   if (item.priceType === 'from') return `From ${formatter.format(item.price)}`;
   return formatter.format(item.price);
 }
+const categories = {
+  'afternoon-tea': ['afternoon-tea','Afternoon tea'],
+  loaves: ['loaf','Loaf cakes'],
+  'traditional-bakes': ['brownies','Traditional bakes'],
+  cupcakes: ['cupcakes','Cupcakes'],
+  'celebration-cakes': ['celebration-cake','Celebration cakes']
+};
+const cakeKey = 'celebration-cakes:0';
+function displayPrice(price) { return formatter.format(price).replace(/\.00$/, ''); }
 function renderFilters() {
-  const filters = [{ id: 'all', title: 'All the bakes' }, ...MENU];
-  filtersElement.innerHTML = filters.map(filter =>
-    `<button type="button" class="filter-button ${filter.id === activeFilter ? 'active' : ''}" data-filter="${filter.id}" aria-pressed="${filter.id === activeFilter}">${filter.title}</button>`
-  ).join('');
+  filtersElement.innerHTML = MENU.map(group => {
+    const [art, title] = categories[group.id];
+    const prices = group.items.map(item => item.price).filter(Number.isFinite);
+    const from = prices.length ? 'From ' + displayPrice(Math.min(...prices)) : 'Ask for a quote';
+    return `<button type="button" class="filter-button" data-filter="${group.id}" aria-controls="menu-groups" aria-pressed="false">
+      <img src="assets/${art}.svg" width="160" height="112" alt="">
+      <span>${title}<small>${from}</small></span>
+    </button>`;
+  }).join('');
+  document.querySelector('#cake-from').textContent = '7-inch cake from ' + displayPrice(ITEM_LOOKUP.get(cakeKey).price);
 }
 function renderMenu() {
-  const groups = activeFilter === 'all' ? MENU : MENU.filter(group => group.id === activeFilter);
+  const groups = MENU.filter(group => activeFilter === 'all' || group.id === activeFilter);
+  filtersElement.querySelectorAll('button').forEach(button =>
+    button.setAttribute('aria-pressed', String(activeFilter === button.dataset.filter)));
+  menuLabel.textContent = activeFilter === 'all' ? 'All bakes' : categories[activeFilter][1];
+  allBakes.hidden = activeFilter === 'all';
+  document.querySelector('#add-hint').hidden = !allBakes.hidden;
+  groupsElement.classList.toggle('filtered', !allBakes.hidden);
   groupsElement.innerHTML = groups.map(group => `
     <section class="menu-group" aria-labelledby="menu-${group.id}">
-      <div class="menu-group-heading">
-        <div class="menu-group-title"><span class="menu-group-icon" aria-hidden="true">${group.icon}</span><h3 id="menu-${group.id}">${group.title}</h3></div>
-        <span class="menu-group-count">${group.items.length} ${group.items.length === 1 ? 'option' : 'options'}</span>
-      </div>
+      <h4 id="menu-${group.id}" class="${allBakes.hidden ? '' : 'sr-only'}">${categories[group.id][1]}</h4>
       ${group.note ? `<p class="menu-group-note">${group.note}</p>` : ''}
-      ${group.items.map((item, index) => `
-        <div class="menu-item">
-          <div class="menu-item-name">${item.name}${item.detail ? `<span class="menu-item-sub">${item.detail}</span>` : ''}</div>
+      ${group.items.map((item, index) => {
+        const key = group.id + ':' + index;
+        return `<div class="menu-item">
+          <div class="menu-item-name">${item.name}${item.detail ? `<span>${item.detail}</span>` : ''}</div>
           <span class="menu-item-price">${priceText(item)}</span>
-          <button class="menu-add" type="button" data-add="${group.id}:${index}" aria-label="Add ${item.name} to your enquiry" title="Add to enquiry">+</button>
-        </div>
-      `).join('')}
+          <button class="menu-add" type="button" data-add="${key}" aria-label="Add ${item.name} to your enquiry" title="Add to enquiry">+</button>
+        </div>`;
+      }).join('')}
+      ${group.id === 'celebration-cakes' ? '<a class="text-link" data-cake href="#enquiry">Enquire about a cake →</a>' : ''}
     </section>
   `).join('');
+  syncMenu();
+}
+function syncMenu() {
+  groupsElement.querySelectorAll('[data-add]').forEach(button => {
+    const qty = cart[button.dataset.add] || 0;
+    button.disabled = submitting || qty >= MAX_QUANTITY;
+    button.closest('.menu-item').classList.toggle('chosen', qty > 0);
+    button.textContent = qty ? qty + ' +' : '+';
+    button.setAttribute('aria-label', 'Add ' + ITEM_LOOKUP.get(button.dataset.add).name + ' to your enquiry' +
+      (qty ? ', ' + qty + ' selected' : ''));
+  });
 }
 function renderBasket() {
   const entries = Object.entries(cart).filter(([key]) => ITEM_LOOKUP.has(key));
   const totalCount = entries.reduce((count, [, qty]) => count + qty, 0);
+  enquiryShortcut.hidden = totalCount === 0 || received;
+  notesField.required = !totalCount;
+  document.querySelector('#notes-hint').textContent = totalCount ? '(optional)' : 'Describe your request in at least 10 characters.';
+  syncMenu();
   basketCountElement.textContent = totalCount > 99 ? '99+' : String(totalCount);
   basketCountElement.setAttribute('aria-label', `${totalCount} items in enquiry`);
 
   if (!entries.length) {
-    basketItemsElement.innerHTML = '<div class="basket-empty"><span aria-hidden="true">✦</span><strong>No items selected</strong><p><a href="#menu">Choose menu items</a> or describe your custom request in the form.</p></div>';
+    basketItemsElement.innerHTML = '<div class="basket-empty"><strong>Making a custom request?</strong><p>Describe it in the form or <a href="#menu">choose from the menu</a>.</p></div>';
     basketTotalElement.hidden = true;
+    basketTotalElement.replaceChildren();
     return;
   }
   basketItemsElement.innerHTML = entries.map(([key, qty]) => {
@@ -126,18 +195,18 @@ function renderBasket() {
     </div>`;
   }).join('');
 
+  basketTotalElement.hidden = false;
   const pricedEntries = entries.filter(([key]) => ITEM_LOOKUP.get(key).priceType !== 'quote');
   const estimatedTotal = pricedEntries.reduce((sum, [key, qty]) => sum + ITEM_LOOKUP.get(key).price * qty, 0);
   const containsStartingPrices = entries.some(([key]) => ITEM_LOOKUP.get(key).priceType === 'from');
   const containsQuotes = entries.some(([key]) => ITEM_LOOKUP.get(key).priceType === 'quote');
-  basketTotalElement.hidden = false;
   if (!pricedEntries.length) {
     basketTotalElement.textContent = 'Price on request. Sharn will confirm your quote.';
     return;
   }
   basketTotalElement.innerHTML = `<span class="estimate-total-label">${containsStartingPrices ? 'Estimated total from' : 'Estimated total'}</span>
     <strong class="estimate-total-amount">${formatter.format(estimatedTotal)}</strong>
-    <small>${containsQuotes ? 'Excludes items priced on request. ' : ''}${containsStartingPrices ? 'Includes starting prices; final cake costs may be higher. ' : ''}Indicative only — Sharn will confirm the final price.</small>`;
+    <small>${containsQuotes ? 'Excludes items priced on request. ' : ''}Sharn will confirm the final price, including any delivery charge.</small>`;
 
 }
 function showToast(message) {
@@ -147,7 +216,7 @@ function showToast(message) {
   toastTimer = setTimeout(() => toastElement.classList.remove('show'), 2900);
 }
 function addItem(key) {
-  if (!ITEM_LOOKUP.has(key)) return;
+  if (submitting || received || !ITEM_LOOKUP.has(key)) return;
   if ((cart[key] || 0) >= MAX_QUANTITY) {
     showToast('Up to 50 per item. Contact Sharn for larger quantities.');
     return;
@@ -157,7 +226,7 @@ function addItem(key) {
   showToast(`${ITEM_LOOKUP.get(key).name} added to your enquiry`);
 }
 function updateQuantity(key, amount) {
-  if (!ITEM_LOOKUP.has(key)) return;
+  if (submitting || received || !ITEM_LOOKUP.has(key)) return;
   const newQuantity = Math.max(0, Math.min(MAX_QUANTITY, (cart[key] || 0) + amount));
   if (!newQuantity) delete cart[key];
   else cart[key] = newQuantity;
@@ -166,8 +235,12 @@ function updateQuantity(key, amount) {
 function clearEnquiry() {
   if (submitting) return;
   pendingRequest = null;
+  received = false;
+  enquirySection.classList.remove('received');
+  document.querySelector('#clear-enquiry').textContent = 'Clear all';
   cart = {};
   form.reset();
+  notesField.placeholder = 'Flavours, number of servings, theme or message on the cake…';
   setMinimumDate();
   clearEnquiryError();
   renderBasket();
@@ -179,55 +252,76 @@ function clearEnquiry() {
   if (submitButton) submitButton.disabled = false;
   toggleDeliveryAddress();
   const result = document.querySelector('#online-enquiry-result');
-  if (result) result.textContent = '';
+  if (result) { result.textContent = ''; result.className = 'enquiry-result'; }
   showToast('Enquiry cleared.');
 }
-function closeMobileNav() {
-  mainNav.classList.remove('open');
-  menuToggle.setAttribute('aria-expanded', 'false');
-  menuToggle.setAttribute('aria-label', 'Open navigation menu');
-}
-
 renderFilters();
 renderMenu();
 renderBasket();
 setMinimumDate();
-// The floating enquiry shortcut must not cover form controls while ordering.
-const enquirySection = document.querySelector('#enquiry');
-const enquiryShortcut = document.querySelector('#basket-trigger');
 if ('IntersectionObserver' in window) {
   const enquiryVisibility = new IntersectionObserver(entries => {
     enquiryShortcut.classList.toggle('enquiry-in-view', entries[0].isIntersecting);
-  }, { threshold: 0 });
+  });
   enquiryVisibility.observe(enquirySection);
 }
 dateField.addEventListener('focus', setMinimumDate);
-for (const field of [notesField, dateField]) field.addEventListener('input', clearEnquiryError);
-document.querySelector('#clear-enquiry').addEventListener('click', clearEnquiry);
+dateField.addEventListener('input', setMinimumDate);
+form.addEventListener('input', clearEnquiryError);
+document.querySelector('#clear-enquiry').addEventListener('click', () => {
+  if (!received && (Object.keys(cart).length || [...form.querySelectorAll('input, textarea')].some(field => field.value)) &&
+    !window.confirm('Clear all selections and your details?')) return;
+  clearEnquiry();
+  document.querySelector('#enquiry-title').focus();
+});
 form.addEventListener('submit', event => {
   event.preventDefault();
   if (onlineEnabled) document.querySelector('#submit-online-enquiry').click();
 });
 document.querySelector('#year').textContent = new Date().getFullYear();
 
+function showCategory(category) {
+  activeFilter = category;
+  renderMenu();
+  menuLabel.focus({ preventScroll:true });
+  document.querySelector('#menu-results').scrollIntoView({block:'start'});
+}
 filtersElement.addEventListener('click', event => {
   const button = event.target.closest('[data-filter]');
-  if (!button) return;
-  activeFilter = button.dataset.filter;
-  renderFilters();
-  renderMenu();
+  if (button) showCategory(button.dataset.filter);
 });
-
+allBakes.addEventListener('click', () => {
+  activeFilter = 'all';
+  renderMenu();
+  filtersElement.querySelector('button').focus({preventScroll:true});
+  document.querySelector('#menu').scrollIntoView();
+});
 document.addEventListener('click', event => {
-  const addButton = event.target.closest('[data-add]');
-  if (addButton) addItem(addButton.dataset.add);
-  const quantityButton = event.target.closest('[data-quantity]');
-  if (quantityButton) updateQuantity(quantityButton.dataset.quantity, Number(quantityButton.dataset.delta));
-  const featureLink = event.target.closest('[data-filter-link]');
-  if (featureLink) {
-    activeFilter = featureLink.dataset.filterLink;
-    renderFilters();
-    renderMenu();
+  const add = event.target.closest('[data-add]');
+  const cake = event.target.closest('[data-cake]');
+  const custom = event.target.closest('[data-custom]');
+  if (submitting) return;
+  if (received && (add || cake || custom)) {
+    if (!window.confirm('Start a new enquiry? Save your previous reference first.')) {
+      event.preventDefault();
+      return;
+    }
+    clearEnquiry();
+  }
+  if (add) addItem(add.dataset.add);
+  if (cake && !cart[cakeKey]) addItem(cakeKey);
+  if (cake || custom) {
+    if (custom) notesField.placeholder = 'Describe the bake, servings, flavours and design you have in mind…';
+    document.querySelector('#enquiry-title').focus({preventScroll:true});
+  }
+  const button = event.target.closest('[data-quantity]');
+  if (button) {
+    const key = button.dataset.quantity;
+    updateQuantity(key, Number(button.dataset.delta));
+    const candidates = [...basketItemsElement.querySelectorAll('button:not(:disabled)')];
+    const target = candidates.find(b => b.dataset.quantity === key && b.dataset.delta === button.dataset.delta)
+      || candidates.find(b => b.dataset.quantity === key) || candidates[0] || document.querySelector('#enquiry-title');
+    target.focus({ preventScroll:true });
   }
 });
 
@@ -241,7 +335,10 @@ function normalizedUkMobile(value) {
 }
 const fulfilmentField = document.querySelector('#fulfilment-method');
 const deliveryAddressField = document.querySelector('#delivery-address-field');
-function toggleDeliveryAddress() { deliveryAddressField.hidden = fulfilmentField.value !== 'delivery'; }
+function toggleDeliveryAddress() {
+  deliveryAddressField.hidden = fulfilmentField.value !== 'delivery';
+  document.querySelector('#delivery-address').required = !deliveryAddressField.hidden;
+}
 fulfilmentField.addEventListener('change', toggleDeliveryAddress);
 toggleDeliveryAddress();
 if (onlineEnabled) {
@@ -256,11 +353,6 @@ document.querySelector('#submit-online-enquiry').addEventListener('click', async
   const preferredDate = dateField.value;
   const fulfilment = fulfilmentField.value;
   const deliveryAddress = document.querySelector('#delivery-address').value.trim();
-  if (!name || name.length > 120) return showEnquiryError('Enter your name (up to 120 characters).', document.querySelector('#customer-name'));
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) return showEnquiryError('Enter a valid email address.', emailField);
-  if (!/^\+447[1-57-9]\d{8}$/.test(mobile)) return showEnquiryError('Enter a valid UK mobile number, such as 07700 900123.', mobileField);
-  if (!preferredDate) return showEnquiryError('Choose a preferred date.', dateField);
-  if (fulfilment === 'delivery' && deliveryAddress.length < 10) return showEnquiryError('Enter your delivery address and postcode.', document.querySelector('#delivery-address'));
   const button = document.querySelector('#submit-online-enquiry');
   const status = document.querySelector('#online-enquiry-result');
   if (button.disabled) return;
@@ -275,6 +367,7 @@ document.querySelector('#submit-online-enquiry').addEventListener('click', async
     pendingRequest = { fingerprint, requestId: crypto.randomUUID() };
   }
   submitting = true;
+  form.setAttribute('aria-busy','true');
   button.disabled = true;
   const controls = [...document.querySelectorAll('#enquiry-form input, #enquiry-form textarea, #enquiry-form select, #clear-enquiry, [data-add], [data-quantity]')].filter(el => !el.disabled);
   controls.forEach(control => control.disabled = true);
@@ -300,6 +393,14 @@ document.querySelector('#submit-online-enquiry').addEventListener('click', async
       throw new Error('Receipt unavailable');
     }
     pendingRequest = null;
+    received = true;
+    enquirySection.classList.add('received');
+    document.querySelector('#clear-enquiry').textContent = 'Start a new enquiry';
+    enquiryShortcut.hidden = true;
+    cart = {};
+    form.reset();
+    toggleDeliveryAddress();
+    renderBasket();
     const emailConfirmed = result.acknowledgmentEmailSent === true;
     const heading = document.createElement('strong');
     heading.className = 'enquiry-result__heading';
@@ -321,6 +422,7 @@ document.querySelector('#submit-online-enquiry').addEventListener('click', async
     disclaimer.textContent = 'This is an enquiry, not a confirmed order. We will confirm the details with you before approving it.';
     status.className = 'enquiry-result enquiry-result--success';
     status.replaceChildren(heading,description,referenceLabel,reference,emailMessage,disclaimer);
+    status.focus({preventScroll:true});
     status.scrollIntoView({behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'center'});
 
   } catch (error) {
@@ -333,34 +435,8 @@ document.querySelector('#submit-online-enquiry').addEventListener('click', async
   } finally {
     clearTimeout(deadline);
     submitting = false;
+    form.removeAttribute('aria-busy');
     controls.forEach(control => control.disabled = false);
+    syncMenu();
   }
 });
-
-menuToggle.addEventListener('click', () => {
-  const isOpen = mainNav.classList.toggle('open');
-  menuToggle.setAttribute('aria-expanded', String(isOpen));
-  menuToggle.setAttribute('aria-label', isOpen ? 'Close navigation menu' : 'Open navigation menu');
-});
-mainNav.querySelectorAll('a').forEach(link => link.addEventListener('click', closeMobileNav));
-
-document.addEventListener('keydown', event => {
-  if (event.key === 'Escape') closeMobileNav();
-});
-
-/* Progressive enhancement: reveal sections as they enter the viewport. */
-if ('IntersectionObserver' in window && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-  const revealTargets = document.querySelectorAll('.menu-group, .feature-card, .contact-card, .section-heading');
-  const revealObserver = new IntersectionObserver(entries => {
-    entries.forEach(entry => {
-      if (entry.isIntersecting) {
-        entry.target.classList.add('is-visible');
-        revealObserver.unobserve(entry.target);
-      }
-    });
-  }, { threshold: 0.08, rootMargin: '0px 0px 40px 0px' });
-  revealTargets.forEach(target => {
-    target.classList.add('reveal-on-scroll');
-    revealObserver.observe(target);
-  });
-}

@@ -5,213 +5,175 @@
   <meta name="referrer" content="no-referrer">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; object-src 'none'; frame-src 'none'; form-action 'none'; script-src 'self'; connect-src 'self' https://jvnlcbxdlsvhstoivtta.supabase.co; style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; worker-src 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#0db9be">
-  <meta name="description" content="Cakes by Sharn — traditional home baking, afternoon teas, celebration cakes, cupcakes, loaves and sweet treats made to order.">
+  <meta name="theme-color" content="#086863">
+  <meta name="description" content="Cakes by Sharn makes celebration cakes, afternoon teas and home baking to order. Collect in Clydebank or request local delivery to Clydebank, Dumbarton or Yoker.">
   <meta property="og:type" content="website">
-  <meta property="og:title" content="Cakes by Sharn | Traditional Home Baking & Afternoon Teas">
+  <meta property="og:title" content="Cakes by Sharn | Cakes &amp; Afternoon Tea in Clydebank">
   <meta property="og:description" content="Traditional home baking, afternoon teas and celebration cakes made to order. Browse the menu and submit an online enquiry.">
   <meta property="og:image" content="https://www.cakesbysharn.co.uk/assets/social-preview.png">
   <meta property="og:url" content="https://www.cakesbysharn.co.uk/">
   <link rel="canonical" href="https://www.cakesbysharn.co.uk/">
-  <title>Cakes by Sharn | Traditional Home Baking & Afternoon Teas</title>
+  <title>Cakes by Sharn | Cakes &amp; Afternoon Tea in Clydebank</title>
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;600;700&family=DM+Serif+Display&family=Dancing+Script:wght@600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=20261220a">
+  <link rel="stylesheet" href="styles.css?v=20261220b">
   <script defer src="order-config.js?v=20261115a"></script>
   <script defer src="catalog.js?v=20261117a"></script>
-  <script defer src="app.js?v=20261220a"></script>
+  <script defer src="app.js?v=20261220b"></script>
 </head>
-<body>
+<body class="store" id="top">
   <a class="skip-link" href="#main">Skip to content</a>
-  <div class="announcement"><span class="announcement-sparkle" aria-hidden="true">✳</span> Traditional home baking & afternoon teas <span class="announcement-sparkle" aria-hidden="true">✳</span></div>
-
-  <header class="site-header" id="top">
+  <header class="site-header">
     <div class="container header-inner">
-      <a class="brand" href="#top" aria-label="Cakes by Sharn homepage">
-        <img src="assets/cakes-by-sharn-logo.jpg" alt="" width="54" height="54">
+      <a class="brand" href="#top" aria-label="Cakes by Sharn home">
+        <svg viewBox="0 0 48 48" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="24" cy="24" r="23" fill="currentColor" stroke="none"/>
+          <g stroke="#fffaf2"><path d="M11 33h26M14 32V21c0-4 20-4 20 0v11M14 23q2.5 6 5 0 2.5 6 5 0 2.5 6 5 0 2.5 6 5 0M14 29h20"/><circle cx="24" cy="15" r="3" fill="#f3b9a2"/><path d="M24 12q0-4 4-4"/></g>
+        </svg>
         <span class="brand-text">Cakes by <strong>Sharn</strong></span>
       </a>
-      <button class="mobile-menu-toggle" type="button" aria-expanded="false" aria-controls="site-nav" aria-label="Open navigation menu">
-        <span></span><span></span><span></span>
-      </button>
-      <nav class="site-nav" id="site-nav" aria-label="Main navigation">
-        <a href="#favourites">Our favourites</a>
-        <a href="#menu">The menu</a>
+      <nav class="site-nav" aria-label="Main navigation">
+        <a href="#menu">Menu</a>
         <a href="#how-to-order">How to order</a>
-        <a class="nav-order" href="#enquiry">Make an enquiry <span aria-hidden="true">↗</span></a>
+        <a href="https://www.instagram.com/cakesbysharnx/" target="_blank" rel="noopener noreferrer">Instagram ↗</a>
       </nav>
+      <a class="button button-primary header-enquiry" href="#enquiry">Enquire <span aria-hidden="true">→</span></a>
     </div>
   </header>
-
   <main id="main">
     <section class="hero" aria-labelledby="hero-title">
       <div class="container hero-grid">
         <div class="hero-copy">
-          <p class="eyebrow"><span class="eyebrow-line" aria-hidden="true"></span> Traditional home baking</p>
-          <h1 id="hero-title">Cakes, bakes &amp; <em>afternoon teas.</em></h1>
-          <p class="hero-description">Homemade cakes, afternoon teas and traditional bakes, made to order.</p>
+          <p class="eyebrow"><span aria-hidden="true"></span>Baked to order in Clydebank</p>
+          <h1 id="hero-title">Cakes, bakes &amp;<br><em>afternoon teas</em></h1>
+          <p class="hero-description">From a box of brownies to a three-layer birthday cake, choose your favourites and tell Sharn when you need them.</p>
           <div class="hero-actions">
-            <a class="button button-primary" href="#menu">Explore the menu <span aria-hidden="true">↗</span></a>
-            <a class="button button-text" href="#enquiry">Make an enquiry <span aria-hidden="true">→</span></a>
-          </div>
-          <div class="hero-highlights" aria-label="What we make">
-            <span><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m4 10 4 4 8-9"/></svg> Made to order</span>
-            <span><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m4 10 4 4 8-9"/></svg> Homemade favourites</span>
+            <a class="button button-primary" href="#menu">Browse the menu <span aria-hidden="true">↓</span></a>
+            <a class="text-link cake-link" href="#enquiry" data-cake>Enquire about a cake →<small id="cake-from"></small></a>
           </div>
         </div>
         <div class="hero-art">
-          <div class="hero-art-pattern" aria-hidden="true"></div>
-          <img class="hero-cake" src="assets/hero-cake.svg" alt="Illustration of a strawberry-topped layer cake on a cake stand" width="640" height="640">
-          <div class="hero-sticker"><span>freshly</span><strong>baked to</strong><span>order</span></div>
-          <div class="hero-price-card"><span class="price-card-icon" aria-hidden="true">✦</span><span>Afternoon tea<br><strong>Individual £9</strong></span></div>
-          <span class="hero-squiggle" aria-hidden="true">✻</span>
-        </div>
-      </div>
-      <div class="hero-wave" aria-hidden="true"><svg viewBox="0 0 1440 70" preserveAspectRatio="none"><path d="M0,30 C180,80 330,-10 530,29 C720,67 915,8 1100,30 C1245,47 1355,35 1440,15 L1440,70 L0,70Z"/></svg></div>
-    </section>
-
-    <section class="intro-section" id="favourites" aria-labelledby="favourites-heading">
-      <div class="container">
-        <div class="section-heading centre">
-          <p class="eyebrow">The good stuff</p>
-          <h2 id="favourites-heading">Bakes <em>for every occasion</em></h2>
-          <p>From a quiet cuppa to a big celebration, there’s always a reason for cake.</p>
-        </div>
-        <div class="feature-grid">
-          <a class="feature-card feature-tea" href="#menu" data-filter-link="afternoon-tea">
-            <div class="feature-illustration"><img src="assets/afternoon-tea.svg" alt="Illustrated teapot, teacup and scone" loading="lazy"></div>
-            <div class="feature-text"><span class="feature-kicker">01 / A little treat</span><h3>Afternoon teas</h3><p>A lovely mix of scones, cakes and savouries.</p><span class="feature-link">From £9 <span aria-hidden="true">↗</span></span></div>
-          </a>
-          <a class="feature-card feature-loaf" href="#menu" data-filter-link="loaves">
-            <div class="feature-illustration"><img src="assets/loaf.svg" alt="Illustrated iced loaf cake" loading="lazy"></div>
-            <div class="feature-text"><span class="feature-kicker">02 / The classics</span><h3>Homemade loaves</h3><p>Banana, lemon, carrot and ginger favourites.</p><span class="feature-link">From £5 <span aria-hidden="true">↗</span></span></div>
-          </a>
-          <a class="feature-card feature-brownie" href="#menu" data-filter-link="traditional-bakes">
-            <div class="feature-illustration"><img src="assets/brownies.svg" alt="Illustrated chocolate brownies" loading="lazy"></div>
-            <div class="feature-text"><span class="feature-kicker">03 / Can't resist</span><h3>Traditional bakes</h3><p>Scones, brownies, cookies and little indulgences.</p><span class="feature-link">From £3.50 <span aria-hidden="true">↗</span></span></div>
-          </a>
-          <a class="feature-card feature-cupcake" href="#menu" data-filter-link="cupcakes">
-            <div class="feature-illustration"><img src="assets/cupcakes.svg" alt="Illustrated cupcakes with icing" loading="lazy"></div>
-            <div class="feature-text"><span class="feature-kicker">04 / Worth celebrating</span><h3>Cupcakes & cakes</h3><p>Sweet little boxes and special occasion creations.</p><span class="feature-link">From £10 <span aria-hidden="true">↗</span></span></div>
-          </a>
+          <img class="hero-cake" src="assets/hero-cake.svg" width="640" height="640" fetchpriority="high" alt="Illustration of a strawberry layer cake">
+          <svg viewBox="0 0 105 90" aria-hidden="true" class="flourish" fill="none" stroke="currentColor" stroke-width="3.8" stroke-linecap="round"><path d="M25 52 17 18M45 56Q54 35 69 23M61 73 93 63"/></svg>
         </div>
       </div>
     </section>
-
-    <section class="menu-section" id="menu" aria-labelledby="menu-title">
-      <div class="container">
-        <div class="menu-section-top">
-          <div class="section-heading">
-            <p class="eyebrow">Pick your favourites</p>
-            <h2 id="menu-title">The <em>sweet menu</em></h2>
-            <p>See something you fancy? Add it to an enquiry and send your choices to Sharn.</p>
-          </div>
-          
-        </div>
-        <div class="menu-filter-wrap" role="group" aria-label="Filter menu categories">
-          <div class="menu-filters" id="menu-filters"></div>
-        </div>
-        <div class="menu-groups" id="menu-groups" aria-live="polite"></div>
-        <div class="menu-footnote"><span aria-hidden="true">✳</span> Prices are from the supplied menu and may change. Please confirm availability, pricing and any dietary requirements with Sharn before ordering.</div>
+    <aside class="service-strip" aria-label="Collection, delivery and notice">
+      <div class="container service-grid">
+        <div><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg><span><strong>Collection</strong>Clydebank</span></div>
+        <div><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 17H2V5h13v12H9m6-9h4l3 5v4h-1m-6 0h2m-2-4h7"/><circle cx="7" cy="17" r="2"/><circle cx="19" cy="17" r="2"/></svg><span><strong>Local delivery</strong>Clydebank, Dumbarton &amp; Yoker postcodes</span></div>
+        <div><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18m-13 5 3 3 5-5"/></svg><span><strong>Notice</strong>Please allow two weeks</span></div>
+      </div>
+    </aside>
+    <section class="container menu-section" id="menu" aria-labelledby="menu-title">
+      <div class="section-heading" id="favourites">
+        <div><h2 id="menu-title">The menu</h2><p>Choose a category or browse all the bakes.</p></div>
+        <a class="text-link" href="#how-to-order">How to order <span aria-hidden="true">↓</span></a>
+      </div>
+      <div class="menu-filters" id="menu-filters" role="group" aria-label="Filter the menu"></div>
+      <div class="menu-toolbar" id="menu-results">
+        <h3 tabindex="-1" id="menu-label">All bakes</h3>
+        <button type="button" class="text-link" data-filter="all" id="all-bakes" hidden>Show full menu</button>
+        <p id="add-hint">Tap <strong>+</strong> to add to your enquiry.</p>
+      </div>
+      <div class="menu-groups" id="menu-groups" aria-labelledby="menu-label"></div>
+      <noscript>Turn on JavaScript to view the menu or email <a href="mailto:cakesbysharnx@hotmail.com">cakesbysharnx@hotmail.com</a> for help.</noscript>
+      <div class="custom-request" id="celebrations">
+        <div><h3>Something special in mind?</h3><p>Describe your idea and Sharn will give you a quote.</p></div>
+        <a href="#enquiry" class="text-link" data-custom>Request a custom bake <span aria-hidden="true">→</span></a>
       </div>
     </section>
-
-    <section class="celebration-section" id="celebrations" aria-labelledby="celebration-heading">
-      <div class="container celebration-inner">
-        <div class="celebration-art" aria-hidden="true">
-          <span class="celebration-star star-one">✷</span><span class="celebration-star star-two">✳</span>
-          <img src="assets/celebration-cake.svg" alt="">
-        </div>
-        <div class="celebration-copy">
-          <p class="eyebrow">The big moments</p>
-          <h2 id="celebration-heading">Every celebration deserves <em>a gorgeous cake.</em></h2>
-          <p>Birthdays, special occasions or just because. Ask about a celebration cake made for your moment.</p>
-          <div class="celebration-price"><strong>From £45</strong><span>7-inch buttercream, three-layer cakes<br>Other designs priced on request</span></div>
-          <button class="button button-white" type="button" data-add="celebration-cakes:0">Enquire about a cake <span aria-hidden="true">↗</span></button>
-        </div>
-      </div>
-    </section>
-
     <section class="ordering-section" id="how-to-order" aria-labelledby="order-title">
       <div class="container">
-        <div class="section-heading centre">
-          <p class="eyebrow">How it works</p>
-          <h2 id="order-title">How to <em>order</em></h2>
-        </div>
-        <div class="steps-grid">
-          <div class="step"><span class="step-number">01</span><span class="step-symbol" aria-hidden="true">✓</span><h3>Find your favourites</h3><p>Browse the menu and add your choices to an enquiry.</p></div>
-          <div class="step"><span class="step-number">02</span><span class="step-symbol" aria-hidden="true">✎</span><h3>Tell us the details</h3><p>Include your preferred date and any personal touches you have in mind.</p></div>
-          <div class="step"><span class="step-number">03</span><span class="step-symbol" aria-hidden="true">✦</span><h3>Submit online</h3><p>Send your enquiry securely and receive an on-screen reference number.</p></div>
-        </div>
+        <h2 id="order-title">How to order</h2>
+        <ol class="steps-grid">
+          <li><h3>Choose your bakes</h3><p>Pick from the menu or describe a custom request.</p></li>
+          <li><h3>Send your enquiry</h3><p>Choose a date and collection or delivery. Keep your enquiry reference.</p></li>
+          <li><h3>Agree the details</h3><p>Sharn will check availability and agree a price and time with you before confirming your order.</p></li>
+        </ol>
       </div>
     </section>
-
     <section class="enquiry-section" id="enquiry" aria-labelledby="enquiry-title">
       <div class="container">
-        <div class="enquiry-heading">
-          <div><p class="eyebrow">Make an enquiry</p><h2 id="enquiry-title">Your <em>order enquiry</em></h2><p>Review your selections, add your details and submit your enquiry online.</p></div>
-          <a class="enquiry-back" href="#menu">← Back to menu</a>
+        <div class="section-heading">
+          <h2 id="enquiry-title" tabindex="-1">Your enquiry</h2>
+          <a class="text-link enquiry-back" href="#menu">Back to menu ↑</a>
         </div>
         <div class="enquiry-layout">
           <div class="enquiry-panel enquiry-summary" aria-labelledby="enquiry-summary-title">
-            <div class="enquiry-summary-header"><h3 id="enquiry-summary-title">Selected items</h3><button class="clear-enquiry" id="clear-enquiry" type="button">Clear enquiry</button></div>
-            <div id="basket-items" aria-live="polite"></div>
-            <div id="basket-total" class="basket-total" hidden></div>
-            <p class="enquiry-session-note">Selections are only kept on this page. Closing or refreshing it starts a new enquiry.</p>
+            <div class="enquiry-summary-header">
+              <h3 id="enquiry-summary-title">Your selection</h3>
+              <button class="text-link" id="clear-enquiry" type="button">Clear all</button>
+            </div>
+            <div id="basket-items"></div>
+            <div id="basket-total" class="basket-total" aria-live="polite" hidden></div>
+            <p class="enquiry-session-note">Refreshing or closing this page clears your enquiry.</p>
           </div>
           <div class="enquiry-panel enquiry-details">
-            <h3>Your details</h3><p class="enquiry-intro">For a custom cake, describe what you need in the requirements box instead of selecting an item.</p>
-            <p id="enquiry-fallback" class="drawer-note">If the form is unavailable, email <a href="mailto:cakesbysharnx@hotmail.com">cakesbysharnx@hotmail.com</a> to make an enquiry.</p>
+            <p id="enquiry-fallback">If the form is unavailable, email <a href="mailto:cakesbysharnx@hotmail.com">cakesbysharnx@hotmail.com</a>.</p>
             <form id="enquiry-form" method="post" novalidate>
-          <p class="enquiry-error" id="enquiry-error" role="alert" tabindex="-1" hidden></p>
-        <div class="form-field"><label for="customer-name">Your name <span>(required)</span></label><input id="customer-name" name="name" maxlength="120" required type="text" autocomplete="name" placeholder="Your name"></div>
-        <div class="form-field" id="contact-email-field"><label for="customer-email">Email address <span>(required)</span></label><input id="customer-email" name="email" type="email" autocomplete="email" maxlength="254" placeholder="you@example.com" required></div>
-        <div class="form-field" id="contact-mobile-field"><label for="customer-mobile">UK mobile number <span>(required)</span></label><input id="customer-mobile" name="mobile" type="tel" autocomplete="tel" inputmode="tel" maxlength="40" placeholder="07700 900123" aria-describedby="mobile-help" required><small id="mobile-help">UK mobile only, e.g. 07700 900123 or +44 7700 900123.</small></div>
-        <div class="form-field"><label for="fulfilment-method">Collection or delivery</label><select id="fulfilment-method" name="fulfilment"><option value="collection">Collection</option><option value="delivery">Delivery</option></select></div>
-        <div class="form-field" id="delivery-address-field" hidden><label for="delivery-address">Delivery address</label><textarea id="delivery-address" name="deliveryAddress" rows="2" maxlength="500" placeholder="Address and postcode"></textarea></div>
-        <div class="form-field"><label for="preferred-date">Preferred date <span>(required)</span></label><input id="preferred-date" name="preferredDate" type="date" required></div>
-        <div class="form-field"><label for="order-notes">Your requirements <span>(optional if you selected items)</span></label><textarea id="order-notes" name="notes" maxlength="3000" rows="4" placeholder="Cake theme, personalisation or questions…"></textarea></div>
-        <div id="online-enquiry-panel" hidden><div class="enquiry-honeypot" aria-hidden="true"><label>Website <input id="enquiry-website" name="website" type="text" tabindex="-1" autocomplete="off"></label></div><button class="button button-primary enquiry-email" type="button" id="submit-online-enquiry">Submit online enquiry</button><p class="enquiry-email-help">Sharn will review the final price and date before approving an order. An on-screen reference confirms receipt. We’ll send a receipt by email when we receive your enquiry. Please also save your on-screen reference in case email delivery is delayed.</p><p class="enquiry-email-help">When submitting online, your name, email address, mobile number, order details and any delivery address are sent to our enquiry service and used to respond and manage your order. We do not use these details for marketing. Contact <a href="mailto:cakesbysharnx@hotmail.com">cakesbysharnx@hotmail.com</a> with questions about your information.</p><p id="online-enquiry-result" class="enquiry-result" role="status" aria-live="polite" aria-atomic="true"></p></div>
-        <p class="drawer-note">Submitting an enquiry does not confirm an order. Our team will review availability and final pricing, then contact you using the email address or mobile number provided.</p>
-        <p class="enquiry-privacy-note">We use the details you provide to review and manage your request and send service updates. Read our <a href="privacy.html">privacy notice</a>.</p>
-      <p class="allergen-note"><strong>Allergies or dietary requirements?</strong> Ask Sharn about ingredients and allergens before agreeing your order. Please discuss any allergies directly with Sharn and keep medical details out of this form.</p>
-        </form>
+              <p class="enquiry-error" id="enquiry-error" role="alert" tabindex="-1" hidden></p>
+              <div class="enquiry-fields">
+                <div class="form-field">
+                  <label for="preferred-date">Preferred date</label>
+                  <input id="preferred-date" name="preferredDate" type="date" aria-describedby="date-guidance" required>
+                </div>
+                <div class="form-field">
+                  <label for="fulfilment-method">How will you get it?</label>
+                  <select id="fulfilment-method" name="fulfilment" aria-describedby="service-guidance">
+                    <option value="collection">Collect in Clydebank</option><option value="delivery">Local delivery</option>
+                  </select>
+                </div>
+                <p class="form-hint wide" id="date-guidance" role="status">Please allow two weeks’ notice.</p>
+                <div class="form-field wide" id="delivery-address-field" hidden>
+                  <label for="delivery-address">Delivery address and postcode</label>
+                  <p class="form-hint" id="service-guidance">Clydebank, Dumbarton and Yoker postcodes. Sharn will confirm coverage and any delivery charge.</p>
+                  <textarea id="delivery-address" name="deliveryAddress" aria-describedby="service-guidance" rows="2" maxlength="500" autocomplete="street-address"></textarea>
+                </div>
+                <div class="form-field wide">
+                  <label for="order-notes">What would you like? <span id="notes-hint">Describe your request in at least 10 characters.</span></label>
+                  <textarea id="order-notes" name="notes" maxlength="3000" rows="3" placeholder="Flavours, number of servings, theme or message on the cake…"></textarea>
+                </div>
+                <div class="form-field wide">
+                  <label for="customer-name">Your name</label>
+                  <input id="customer-name" name="name" maxlength="120" required type="text" autocomplete="name">
+                </div>
+                <div class="form-field" id="contact-email-field">
+                  <label for="customer-email">Email address</label>
+                  <input id="customer-email" name="email" type="email" autocomplete="email" maxlength="254" required>
+                </div>
+                <div class="form-field" id="contact-mobile-field">
+                  <label for="customer-mobile">UK mobile number</label>
+                  <input id="customer-mobile" name="mobile" type="tel" autocomplete="tel" inputmode="tel" maxlength="40" placeholder="07700 900123" required>
+                </div>
+              </div>
+              <div id="online-enquiry-panel" hidden>
+                <div class="enquiry-honeypot" aria-hidden="true"><label>Website <input id="enquiry-website" name="website" type="text" tabindex="-1" autocomplete="off"></label></div>
+                <p class="allergen-note"><strong>Allergies or dietary needs?</strong> Please speak to Sharn about ingredients before agreeing your order. Keep medical details out of this form.</p>
+                <button class="button button-primary enquiry-email" type="button" id="submit-online-enquiry">Send enquiry <span aria-hidden="true">→</span></button>
+                <p class="enquiry-privacy-note">No payment or booking at this stage. We’ll use your details to handle this enquiry and send order updates. <a href="privacy.html" target="_blank" rel="noopener">Privacy notice</a></p>
+                <div id="online-enquiry-result" class="enquiry-result" role="status" aria-live="polite" aria-atomic="true" tabindex="-1"></div>
+              </div>
+            </form>
           </div>
-        </div>
-      </div>
-    </section>
-
-    <section class="contact-section" id="contact" aria-labelledby="contact-heading">
-      <div class="container contact-card">
-        <div class="contact-decoration decor-left" aria-hidden="true">✳</div>
-        <div class="contact-decoration decor-right" aria-hidden="true">✻</div>
-        <div class="contact-content">
-          <p class="eyebrow">Enquiries & orders</p>
-          <h2 id="contact-heading">Looking to order? <em>Get in touch.</em></h2>
-          <p>For orders and custom cakes, please use our online enquiry form. Our team will contact you after reviewing your request. Follow Cakes by Sharn on social media for updates.</p>
-          <div class="contact-actions">
-            <a class="button button-primary" href="#enquiry">Submit an online enquiry <span aria-hidden="true">↗</span></a>
-          </div>
-          <p class="contact-handle">Follow @cakesbysharnx</p>
         </div>
       </div>
     </section>
   </main>
-
-  <footer class="site-footer">
+  <footer class="site-footer" id="contact">
     <div class="container footer-grid">
-      <div class="footer-about"><a class="footer-brand" href="#top">Cakes by Sharn<span>✳</span></a><p>Traditional home baking & afternoon teas.<br>Made for the little moments and the big ones.</p></div>
-      <div class="footer-nav"><strong>Have a look</strong><a href="#favourites">Our favourites</a><a href="#menu">The menu</a><a href="#how-to-order">How to order</a></div>
-      <div class="footer-nav"><strong>Say hello</strong><a href="https://www.instagram.com/cakesbysharnx/" target="_blank" rel="noopener noreferrer">Instagram ↗</a><a href="https://www.facebook.com/cakesbysharnx/" target="_blank" rel="noopener noreferrer">Facebook ↗</a></div>
+      <a class="footer-brand" href="#top">Cakes by Sharn</a>
+      <a href="https://www.instagram.com/cakesbysharnx/" target="_blank" rel="noopener noreferrer">Instagram ↗</a>
+      <a href="https://www.facebook.com/cakesbysharnx/" target="_blank" rel="noopener noreferrer">Facebook ↗</a>
+      <a href="mailto:cakesbysharnx@hotmail.com">Email Sharn</a>
+      <a href="privacy.html">Privacy notice</a>
+      <span>© <span id="year"></span></span>
     </div>
-    <div class="container footer-bottom"><span>© <span id="year">2026</span> Cakes by Sharn. All rights reserved.</span><a href="privacy.html">Privacy notice</a></div>
   </footer>
-
-  <a class="basket-fab" id="basket-trigger" href="#enquiry" aria-label="View your order enquiry">
-    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4 10 2 10h12l2-10H4Z"/><path d="m8 10 4-7 4 7"/><path d="M9 14v3M15 14v3"/></svg>
-    <span class="basket-fab-label">Enquiry</span><span class="basket-count" id="basket-count" aria-live="polite">0</span>
+  <a class="basket-fab" id="basket-trigger" href="#enquiry" hidden>
+    <span class="basket-count" id="basket-count">0</span> Review enquiry <span aria-hidden="true">→</span>
   </a>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 </body>
