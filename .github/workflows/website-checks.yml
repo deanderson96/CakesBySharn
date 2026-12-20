@@ -109,6 +109,18 @@ jobs:
         run: python tests/hosted_negative.py
       - name: Verify deployed website and admin entry points
         run: python tests/live_pages.py
+      - name: Get the published revision for pull request checks
+        if: github.event_name == 'pull_request'
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: published-base
+          persist-credentials: false
       - name: Verify the published home, admin and application files match main
-        if: github.event_name == 'push'
+        if: github.event_name != 'schedule'
+        env:
+          PUBLISHED_SHA: ${{ github.event.pull_request.base.sha || github.sha }}
         run: python tests/release_assets.py
+      - name: Verify the secure permanent redirect to www
+        if: ${{ !cancelled() }}
+        run: python tests/live_redirect.py
