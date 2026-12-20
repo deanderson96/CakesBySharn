@@ -42,10 +42,14 @@ def run():
                             await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
                         }""")
                         # Mock the submission endpoint; browser checks must not create real enquiries.
-                        page.route("**/functions/v1/submit-enquiry", lambda route: route.fulfill(
-                            status=201, content_type="application/json",
-                            body='{"reference":"CBS-TEST123456","acknowledgmentEmailSent":false}'
-                        ))
+                        submissions = []
+                        def submit(route):
+                            submissions.append(route.request.post_data_json)
+                            if len(submissions) == 1:
+                                return route.abort("failed")
+                            route.fulfill(status=200, content_type="application/json",
+                                body='{"reference":"CBS-TEST123456","acknowledgmentEmailSent":false}')
+                        page.route("**/functions/v1/submit-enquiry", submit)
                         assert page.locator("#email-enquiry").count() == 0
                         assert page.locator("#whatsapp-enquiry").count() == 0
                         assert page.locator("#copy-enquiry").count() == 0
@@ -80,7 +84,11 @@ def run():
                         page.locator("#customer-mobile").fill("07700 900123")
                         page.locator("#preferred-date").fill((date.today() + timedelta(days=21)).isoformat())
                         page.locator("#submit-online-enquiry").click()
-                        page.wait_for_function("document.querySelector('#online-enquiry-result').textContent.includes('CBS-TEST123456')")
+                        page.locator("#online-enquiry-result.enquiry-result--error").wait_for()
+                        page.locator("#submit-online-enquiry").click()
+                        page.locator("#online-enquiry-result").get_by_text("CBS-TEST123456", exact=True).wait_for()
+                        assert len(submissions) == 2
+                        assert submissions[0]["requestId"] and submissions[0] == submissions[1]
                         receipt = page.locator("#online-enquiry-result").inner_text()
                         assert "Your enquiry has been received" in receipt, (engine, width, "receipt missing")
                         assert "details provided" in receipt, (engine, width, "contact wording missing")

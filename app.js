@@ -1,11 +1,13 @@
 /**
  * Cakes by Sharn — menu and enquiry builder.
- * Update the menu, descriptions or prices below. No backend or dependencies required.
+ * Edit catalog.js, then run node scripts/sync-catalog.mjs before release.
  * Price types: "fixed" (known price), "from" (starting price), "quote" (ask for a quote).
  */
 const formatter = new Intl.NumberFormat('en-GB', { style: 'currency', currency: 'GBP' });
 const ENQUIRY_EMAIL = 'cakesbysharnx@hotmail.com';
-const ENQUIRY_SUBJECT = 'Cakes by Sharn - Order enquiry';
+const MAX_QUANTITY = 50;
+let pendingRequest = null;
+let submitting = false;
 const filtersElement = document.querySelector('#menu-filters');
 const groupsElement = document.querySelector('#menu-groups');
 const basketItemsElement = document.querySelector('#basket-items');
@@ -25,15 +27,15 @@ let cart = {};
 // Remove the basket created by older site versions; new enquiries stay in memory only.
 try { localStorage.removeItem('cakes-by-sharn-enquiry-v1'); } catch (_) {}
 function localToday() {
-  const date = new Date();
-  return [date.getFullYear(), String(date.getMonth() + 1).padStart(2, '0'), String(date.getDate()).padStart(2, '0')].join('-');
+  return new Intl.DateTimeFormat('sv-SE', {
+    timeZone: 'Europe/London', year: 'numeric', month: '2-digit', day: '2-digit'
+  }).format(new Date());
 }
 function setMinimumDate() { dateField.min = localToday(); }
 function clearEnquiryError() {
   enquiryError.hidden = true;
   enquiryError.textContent = '';
-  notesField.removeAttribute('aria-invalid');
-  dateField.removeAttribute('aria-invalid');
+  form.querySelectorAll('[aria-invalid]').forEach(field => field.removeAttribute('aria-invalid'));
 }
 function showEnquiryError(message, field) {
   enquiryError.textContent = message;
@@ -119,7 +121,7 @@ function renderBasket() {
       <div class="quantity-controls">
         <button type="button" data-quantity="${key}" data-delta="-1" aria-label="Remove one ${item.name}">−</button>
         <span>${qty}</span>
-        <button type="button" data-quantity="${key}" data-delta="1" aria-label="Add one ${item.name}">+</button>
+        <button type="button" data-quantity="${key}" data-delta="1" ${qty >= MAX_QUANTITY ? 'disabled' : ''} aria-label="Add one ${item.name}">+</button>
       </div>
     </div>`;
   }).join('');
@@ -129,6 +131,10 @@ function renderBasket() {
   const containsStartingPrices = entries.some(([key]) => ITEM_LOOKUP.get(key).priceType === 'from');
   const containsQuotes = entries.some(([key]) => ITEM_LOOKUP.get(key).priceType === 'quote');
   basketTotalElement.hidden = false;
+  if (!pricedEntries.length) {
+    basketTotalElement.textContent = 'Price on request. Sharn will confirm your quote.';
+    return;
+  }
   basketTotalElement.innerHTML = `<span class="estimate-total-label">${containsStartingPrices ? 'Estimated total from' : 'Estimated total'}</span>
     <strong class="estimate-total-amount">${formatter.format(estimatedTotal)}</strong>
     <small>${containsQuotes ? 'Excludes items priced on request. ' : ''}${containsStartingPrices ? 'Includes starting prices; final cake costs may be higher. ' : ''}Indicative only — Sharn will confirm the final price.</small>`;
@@ -142,18 +148,24 @@ function showToast(message) {
 }
 function addItem(key) {
   if (!ITEM_LOOKUP.has(key)) return;
-  cart[key] = Math.min((cart[key] || 0) + 1, 99);
+  if ((cart[key] || 0) >= MAX_QUANTITY) {
+    showToast('Up to 50 per item. Contact Sharn for larger quantities.');
+    return;
+  }
+  cart[key] = (cart[key] || 0) + 1;
   renderBasket();
   showToast(`${ITEM_LOOKUP.get(key).name} added to your enquiry`);
 }
 function updateQuantity(key, amount) {
   if (!ITEM_LOOKUP.has(key)) return;
-  const newQuantity = Math.max(0, Math.min(99, (cart[key] || 0) + amount));
+  const newQuantity = Math.max(0, Math.min(MAX_QUANTITY, (cart[key] || 0) + amount));
   if (!newQuantity) delete cart[key];
   else cart[key] = newQuantity;
   renderBasket();
 }
 function clearEnquiry() {
+  if (submitting) return;
+  pendingRequest = null;
   cart = {};
   form.reset();
   setMinimumDate();
@@ -165,100 +177,10 @@ function clearEnquiry() {
   mobileField.value = '';
   const submitButton = document.querySelector('#submit-online-enquiry');
   if (submitButton) submitButton.disabled = false;
+  toggleDeliveryAddress();
   const result = document.querySelector('#online-enquiry-result');
   if (result) result.textContent = '';
   showToast('Enquiry cleared.');
-}
-function buildMessage() {
-  const name = document.querySelector('#customer-name').value.trim();
-  const date = document.querySelector('#preferred-date').value;
-  const notes = document.querySelector('#order-notes').value.trim();
-  const lines = ['Hi Sharn! I would like to enquire about an order.', ''];
-  const entries = Object.entries(cart).filter(([key]) => ITEM_LOOKUP.has(key));
-  if (entries.length) {
-    // One readable itemised list is shared by email, WhatsApp and copy-to-clipboard.
-    lines.push('My choices:');
-    entries.forEach(([key, qty]) => {
-      const item = ITEM_LOOKUP.get(key);
-      const label = item.name + (item.detail ? ' (' + item.detail + ')' : '');
-      lines.push(`- ${qty} × ${label}`);
-      if (item.priceType === 'quote') {
-        lines.push('  Price: On request');
-      } else {
-        const prefix = item.priceType === 'from' ? 'From ' : '';
-        lines.push(`  Estimated unit price: ${prefix}${formatter.format(item.price)}`);
-        lines.push(`  Estimated item total: ${prefix}${formatter.format(item.price * qty)}`);
-      }
-      lines.push('');
-    });
-  }
-  if (name) lines.push(`Name: ${name}`);
-  const email = emailField.value.trim();
-  const mobile = normalizedUkMobile(mobileField.value.trim());
-  if (email) lines.push(`Email: ${email}`);
-  if (mobile) lines.push(`Mobile: ${mobile}`);
-  const fulfilment = document.querySelector('#fulfilment-method').value;
-  lines.push(`Fulfilment: ${fulfilment === 'delivery' ? 'Delivery' : 'Collection'}`);
-  const address = document.querySelector('#delivery-address').value.trim();
-  if (fulfilment === 'delivery' && address) lines.push(`Delivery address: ${address}`);
-  if (date) {
-    const [year, month, day] = date.split('-');
-    lines.push(`Preferred date: ${day}/${month}/${year}`);
-  }
-  if (notes) lines.push(`Extra details: ${notes}`);
-  if (name || date || notes) lines.push('');
-  lines.push('Could you please confirm availability and pricing? Thank you!');
-  return lines.join('\n');
-}
-// A mailto link opens a draft in the customer's configured email app.
- // No email is sent by this website; the customer must press Send.
-function prepareEmailEnquiry(event) {
-  if (!validateEnquiry()) {
-    event.preventDefault();
-    return;
-  }
-  const query = 'subject=' + encodeURIComponent(ENQUIRY_SUBJECT)
-    + '&body=' + encodeURIComponent(buildMessage());
-  event.currentTarget.href = 'mailto:' + ENQUIRY_EMAIL + '?' + query;
-}
-// Without a business phone number or its official shared profile link,
-// WhatsApp can prefill the message but cannot automatically select @Cakesbysharnx.
-// This documented wa.me form opens the user's recipient picker.
-function prepareWhatsAppEnquiry(event) {
-  if (!validateEnquiry()) {
-    event.preventDefault();
-    return;
-  }
-  event.currentTarget.href = 'https://wa.me/?text=' + encodeURIComponent(buildMessage());
-}
-async function copyMessage() {
-  if (!validateEnquiry()) return;
-  const text = buildMessage();
-  try {
-    if (!navigator.clipboard || !window.isSecureContext) throw new Error('Clipboard API unavailable');
-    await navigator.clipboard.writeText(text);
-    showToast('Enquiry copied! Paste it into an email to Sharn.');
-  } catch (_) {
-    const textarea = document.createElement('textarea');
-    textarea.value = text;
-    textarea.style.position = 'fixed';
-    textarea.style.left = '0';
-    textarea.style.top = '0';
-    textarea.style.width = '1px';
-    textarea.style.height = '1px';
-    textarea.style.opacity = '0';
-    textarea.style.pointerEvents = 'none';
-    document.body.appendChild(textarea);
-    textarea.select();
-    let success = false;
-    try { success = document.execCommand('copy'); } catch (_) { /* Browser disallowed copy. */ }
-    textarea.remove();
-    if (success) showToast('Enquiry copied! Paste it into your message to Sharn.');
-    else {
-      const preview = window.prompt('Copy this enquiry and paste it into an email to Sharn:', text);
-      if (preview !== null) showToast('Your enquiry text is ready to share.');
-    }
-  }
 }
 function closeMobileNav() {
   mainNav.classList.remove('open');
@@ -322,9 +244,12 @@ const deliveryAddressField = document.querySelector('#delivery-address-field');
 function toggleDeliveryAddress() { deliveryAddressField.hidden = fulfilmentField.value !== 'delivery'; }
 fulfilmentField.addEventListener('change', toggleDeliveryAddress);
 toggleDeliveryAddress();
-if (onlineEnabled) document.querySelector('#online-enquiry-panel').hidden = false;
+if (onlineEnabled) {
+  document.querySelector('#online-enquiry-panel').hidden = false;
+  document.querySelector('#enquiry-fallback').hidden = true;
+}
 document.querySelector('#submit-online-enquiry').addEventListener('click', async () => {
-  if (!validateEnquiry()) return;
+  if (!onlineEnabled || submitting || !validateEnquiry()) return;
   const name = document.querySelector('#customer-name').value.trim();
   const email = emailField.value.trim();
   const mobile = normalizedUkMobile(mobileField.value.trim());
@@ -338,21 +263,43 @@ document.querySelector('#submit-online-enquiry').addEventListener('click', async
   if (fulfilment === 'delivery' && deliveryAddress.length < 10) return showEnquiryError('Enter your delivery address and postcode.', document.querySelector('#delivery-address'));
   const button = document.querySelector('#submit-online-enquiry');
   const status = document.querySelector('#online-enquiry-result');
+  if (button.disabled) return;
+  const details = { name, email, mobile, preferredDate, fulfilment,
+    deliveryAddress: fulfilment === 'delivery' ? deliveryAddress : null,
+    notes: notesField.value.trim(), website: document.querySelector('#enquiry-website').value,
+    items: Object.entries(cart).filter(([key]) => ITEM_LOOKUP.has(key)).map(([key, quantity]) => ({ key, quantity }))
+  };
+  const fingerprint = JSON.stringify(details);
+  // Keep this only in memory. An unchanged retry after a timeout must use the same id.
+  if (pendingRequest?.fingerprint !== fingerprint) {
+    pendingRequest = { fingerprint, requestId: crypto.randomUUID() };
+  }
+  submitting = true;
   button.disabled = true;
+  const controls = [...document.querySelectorAll('#enquiry-form input, #enquiry-form textarea, #enquiry-form select, #clear-enquiry, [data-add], [data-quantity]')].filter(el => !el.disabled);
+  controls.forEach(control => control.disabled = true);
+  const controller = new AbortController();
+  const deadline = setTimeout(() => controller.abort(), 25000);
   status.className = 'enquiry-result enquiry-result--pending';
   status.textContent = 'Submitting your enquiry securely…';
   try {
     const response = await fetch(orderConfig.supabaseUrl + '/functions/v1/submit-enquiry', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', apikey: orderConfig.supabaseAnonKey },
-      body: JSON.stringify({ name, email, mobile, preferredDate, fulfilment,
-        deliveryAddress: fulfilment === 'delivery' ? deliveryAddress : null,
-        notes: notesField.value.trim(), website: document.querySelector('#enquiry-website').value,
-        items: Object.entries(cart).filter(([key]) => ITEM_LOOKUP.has(key)).map(([key, quantity]) => ({ key, quantity }))
-      })
+      signal: controller.signal,
+      body: JSON.stringify({ ...details, requestId: pendingRequest.requestId })
     });
     const result = await response.json();
-    if (!response.ok) throw new Error(result.error || 'Unable to send enquiry.');
+    if (!response.ok && [400, 413, 429].includes(response.status)) {
+      button.disabled = false;
+      status.className = 'enquiry-result enquiry-result--error';
+      status.textContent = result.error || 'Please check your enquiry details.';
+      return;
+    }
+    if (!response.ok || typeof result.reference !== 'string' || !result.reference.startsWith('CBS-')) {
+      throw new Error('Receipt unavailable');
+    }
+    pendingRequest = null;
     const emailConfirmed = result.acknowledgmentEmailSent === true;
     const heading = document.createElement('strong');
     heading.className = 'enquiry-result__heading';
@@ -378,8 +325,15 @@ document.querySelector('#submit-online-enquiry').addEventListener('click', async
 
   } catch (error) {
     status.className = 'enquiry-result enquiry-result--error';
-    status.textContent = 'We could not submit your enquiry. ' + error.message + ' Please try again. No confirmation reference has been issued.';
+    const link = document.createElement('a');
+    link.href = 'mailto:' + ENQUIRY_EMAIL;
+    link.textContent = ENQUIRY_EMAIL;
+    status.replaceChildren('We couldn’t confirm receipt. Check your email, then retry here without changing your details or refreshing the page. If you need help, contact ', link, '.');
     button.disabled = false;
+  } finally {
+    clearTimeout(deadline);
+    submitting = false;
+    controls.forEach(control => control.disabled = false);
   }
 });
 

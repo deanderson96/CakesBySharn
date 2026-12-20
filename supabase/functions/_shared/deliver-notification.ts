@@ -1,4 +1,4 @@
-import { sendCustomerEmail, type EmailDetails } from './customer-email.ts';
+import { sendCustomerEmail, UnknownDelivery, type EmailDetails } from './customer-email.ts';
 
 type DbClient = any;
 export async function deliverNotification(database: DbClient, enquiryId: string, to: string,
@@ -19,20 +19,27 @@ export async function deliverNotification(database: DbClient, enquiryId: string,
       throw error;
     }
   }
+  let accepted = false;
   try {
     if (!to || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) throw new Error('Customer email unavailable');
     const providerId = await sendCustomerEmail(to, details, enquiryId + ':' + kind);
+    accepted = true;
     const { error } = await database.from('customer_email_notifications')
       .update({ status: 'sent', provider_message_id: providerId, sent_at: new Date().toISOString(), failure_reason: null })
       .eq('enquiry_id', enquiryId).eq('kind', kind);
     if (error) throw error;
     return { sent: true, status: 'sent' };
   } catch (error) {
-    // Do not log the email address or full provider response (which may contain PII).
-    console.error('Customer email delivery failed', kind, enquiryId, error instanceof Error ? error.message : 'unknown');
-    await database.from('customer_email_notifications')
+    // Do not turn an accepted or uncertain message into a second send.
+    if (accepted || error instanceof UnknownDelivery) {
+      console.error('Check provider history before retrying', kind);
+      return {sent: accepted, status:'unconfirmed'};
+    }
+    console.error('Customer email unavailable', kind);
+    const {error: auditError} = await database.from('customer_email_notifications')
       .update({ status: 'failed', failure_reason: 'Delivery failed; administrator retry required' })
-      .eq('enquiry_id', enquiryId).eq('kind', kind);
+      .eq('enquiry_id', enquiryId).eq('kind', kind).eq('status', 'pending');
+    if (auditError) console.error('Unable to record delivery failure', kind);
     return { sent: false, status: 'failed' };
   }
 }

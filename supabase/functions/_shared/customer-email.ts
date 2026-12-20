@@ -63,21 +63,84 @@ export function renderCustomerEmail(info: EmailDetails): { subject: string; html
     'Questions? Reply to this email.', site].join('\n\n');
   return { subject, html, text };
 }
-export async function sendCustomerEmail(to: string, details: EmailDetails, idempotencyKey: string) {
-  const apiKey = Deno.env.get('RESEND_API_KEY');
-  if (!apiKey) throw new Error('RESEND_API_KEY is not configured');
-  const email = renderCustomerEmail(details);
-  const response = await fetch('https://api.resend.com/emails', {
-    method: 'POST',
-    headers: { 'Authorization': 'Bearer ' + apiKey, 'Content-Type': 'application/json',
-      'Idempotency-Key': idempotencyKey },
-    body: JSON.stringify({
-      from: 'Cakes by Sharn <hello@cakesbysharn.co.uk>',
-      reply_to: 'cakesbysharnx@hotmail.com',
-      to: [to], subject: email.subject, html: email.html, text: email.text
-    })
+
+// A provider rejection is different from an unknown result after a lost response.
+export class UnknownDelivery extends Error {}
+
+async function submitEmail(message: Record<string, unknown>, idempotencyKey: string) {
+  const apiKey = Deno.env.get('RESEND_API_KEY')?.trim();
+  if (!apiKey) throw new Error('Email provider unavailable');
+  const body = JSON.stringify({
+    from: 'Cakes by Sharn <hello@cakesbysharn.co.uk>',
+    reply_to: 'cakesbysharnx@hotmail.com', ...message
   });
-  const payload = await response.json().catch(() => ({}));
-  if (!response.ok || typeof payload.id !== 'string') throw new Error('Email provider rejected the message (' + response.status + ')');
-  return payload.id as string;
+  // Only retry transient responses, with identical content and the same provider key.
+  let uncertain = false;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    let response: Response;
+    let payload: {id?:string} = {};
+    try {
+      response = await fetch('https://api.resend.com/emails', {
+        method: 'POST',
+        headers: { Authorization: 'Bearer ' + apiKey, 'Content-Type': 'application/json',
+          'Idempotency-Key': idempotencyKey },
+        signal: AbortSignal.timeout(4000), body
+      });
+      if (response.ok) {
+        payload = await response.json();
+        if (typeof payload.id === 'string' && payload.id) return payload.id;
+        throw new UnknownDelivery();
+      }
+      await response.body?.cancel();
+    } catch {
+      uncertain = true;
+      if (attempt === 2) throw new UnknownDelivery();
+      await new Promise(resolve => setTimeout(resolve, 300 * (attempt + 1)));
+      continue;
+    }
+    if (response.status === 408 || response.status >= 500) uncertain = true;
+    const transient = [408, 429, 500, 502, 503, 504].includes(response.status);
+    const seconds = Number(response.headers.get('Retry-After') || 0);
+    if (!transient || attempt === 2 || !Number.isFinite(seconds) || seconds > 2) {
+      if (uncertain || response.status === 409) throw new UnknownDelivery();
+      throw new Error('Email provider rejected request');
+    }
+    await new Promise(resolve => setTimeout(resolve, Math.max(seconds * 1000, 500 * (attempt + 1))));
+  }
+  throw new UnknownDelivery();
+}
+
+export async function sendCustomerEmail(to: string, details: EmailDetails, idempotencyKey: string) {
+  const email = renderCustomerEmail(details);
+  return submitEmail({to:[to], ...email}, idempotencyKey);
+}
+
+// Opt in with a server secret. No customer details or user-supplied links in staff alerts.
+export async function alertBakery(id: string, reference: string, acknowledged: boolean) {
+  const to = Deno.env.get('ENQUIRY_ALERT_TO')?.trim();
+  if (!to || !/^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(to)) throw new Error('Missing recipient');
+  return submitEmail({to:[to], subject:'New Cakes by Sharn enquiry ' + reference,
+    text:'A new enquiry is ready to review. ' +
+      (acknowledged ? '' : 'Check the acknowledgement email status. ') +
+      'Sign in at https://www.cakesbysharn.co.uk/admin.html'},id + ':staff');
+}
+
+// Only return an allow-listed status, never the Resend payload or recipient.
+export async function checkDelivery(providerId: string): Promise<string> {
+  const fallback = 'accepted by provider, delivery unverified';
+  const key = Deno.env.get('RESEND_API_KEY')?.trim();
+  if (!key || !/^[a-f0-9-]{36}$/i.test(providerId)) return fallback;
+  try {
+    const response = await fetch('https://api.resend.com/emails/' + providerId, {
+      headers:{Authorization:'Bearer ' + key}, signal:AbortSignal.timeout(3500)
+    });
+    if (!response.ok) return fallback;
+    const {last_event:event} = await response.json();
+    const events: Record<string,string> = {
+      delivered:'delivered to receiving server', bounced:'bounced', failed:'failed',
+      complained:'complaint received', delivery_delayed:'delivery delayed', suppressed:'suppressed',
+      canceled:'cancelled', scheduled:'scheduled', opened:'opened', clicked:'clicked'
+    };
+    return Object.hasOwn(events,event) ? events[event] : fallback;
+  } catch { return fallback; }
 }

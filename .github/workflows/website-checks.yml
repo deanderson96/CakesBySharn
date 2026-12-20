@@ -3,6 +3,8 @@ on:
   push:
     branches: [main]
   pull_request:
+  schedule:
+    - cron: '17 7,19 * * *'
   workflow_dispatch:
     inputs:
       cross_browser:
@@ -10,8 +12,11 @@ on:
         type: boolean
         required: false
         default: false
+permissions:
+  contents: read
 jobs:
   browser-checks:
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
@@ -19,6 +24,15 @@ jobs:
       CAKES_USE_SYSTEM_CHROME: ${{ inputs.cross_browser == true && '0' || '1' }}
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Build the Cloudflare allow-list and run offline handler tests
+        run: |
+          node scripts/build-pages.mjs
+          node --test tests/handlers.test.mjs
+          python3 tests/test_required_contact_details.py
+          bash tests/backup.sh
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -63,27 +77,38 @@ jobs:
         run: python tests/smoke.py
       - name: Check admin email draft formatting
         run: python tests/admin_email_draft.py
+      - name: Check the pinned browser SDK and login form with no credentials
+        run: python tests/login_shell.py
+
+  staged-database-check:
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test pending guards on an isolated PostgreSQL database
+        run: |
+          docker run --rm --detach --name cakes-pg --network none -e POSTGRES_PASSWORD=disposable-test-only postgres:17
+          trap 'docker stop cakes-pg >/dev/null' EXIT
+          for attempt in {1..40}; do
+            if docker exec cakes-pg pg_isready --host=127.0.0.1 --username=postgres; then break; fi
+            sleep 1
+          done
+          docker cp docs cakes-pg:/docs
+          docker exec -i -w / -u postgres cakes-pg psql -X -v ON_ERROR_STOP=1 -d postgres < tests/order-guard.sql
 
   hosted-api-negative-checks:
-    if: ${{ github.event_name == 'pull_request' || github.event_name == 'push' }}
+    timeout-minutes: 5
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Reject malformed API requests without writing customer records
+      - name: Check the live API preflight without submitting enquiries
         run: python tests/hosted_negative.py
       - name: Verify deployed website and admin entry points
         run: python tests/live_pages.py
-
-  live-enquiry-check:
-    if: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[live-enquiry-test]') }}
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-      - name: Verify the real customer enquiry API
-        run: python tests/live_submission.py
+      - name: Verify the published home, admin and application files match main
+        if: github.event_name == 'push'
+        run: python tests/release_assets.py

@@ -2,20 +2,39 @@
   const config = window.CAKES_ORDER_CONFIG || {};
   const status = document.querySelector('#admin-status');
   if (!config.supabaseUrl || !config.supabaseAnonKey) { status.textContent = 'Order backend is not configured yet.'; return; }
-  const { createClient } = await import('https://esm.sh/@supabase/supabase-js@2');
+  let createClient;
+  try {
+    ({ createClient } = await import('https://esm.sh/@supabase/supabase-js@2.120.1'));
+  } catch {
+    status.textContent = 'Unable to load secure sign-in. Refresh the page to try again.';
+    return;
+  }
   const client = createClient(config.supabaseUrl, config.supabaseAnonKey);
   const login = document.querySelector('#admin-login');
   const magicLink = document.querySelector('#admin-magic-link');
   const dashboard = document.querySelector('#admin-dashboard');
   const orders = document.querySelector('#admin-orders');
+  let sessionVersion = 0;
+  let refreshVersion = 0;
   async function api(input) {
+    const version = sessionVersion;
     const { data: { session } } = await client.auth.getSession();
-    if (!session) throw Error('Please sign in again.');
+    if (version !== sessionVersion) throw Error('Session ended.');
+    if (!session || (!dashboard.hidden && Date.now() - idleTimestamp() >= IDLE_LIMIT_MS)) {
+      if (!dashboard.hidden) await signOut();
+      throw Error('Please sign in again.');
+    }
     const res = await fetch(config.supabaseUrl + '/functions/v1/manage-enquiries', {
       method: 'POST', headers: { 'Content-Type': 'application/json', apikey: config.supabaseAnonKey, Authorization: 'Bearer ' + session.access_token },
-      body: JSON.stringify(input)
+      body: JSON.stringify(input), cache: 'no-store', signal: AbortSignal.timeout(25000)
     });
+    if (version !== sessionVersion) throw Error('Session ended.');
+    if ((res.status === 401 || res.status === 403) && !dashboard.hidden) {
+      await signOut();
+      throw Error('Administrator access has expired. Please sign in again.');
+    }
     const json = await res.json();
+    if (version !== sessionVersion) throw Error('Session ended.');
     if (!res.ok) throw Error(json.error || 'Request failed');
     return json;
   }
@@ -393,7 +412,9 @@
     const contact = el('span', 'admin-record-contact', contactLabel(method));
     const state = el('span', 'admin-state admin-state-' + enquiry.status, statusLabel(enquiry.status));
     const summaryEstimate = estimatePrices(enquiry.items || []);
-    const estimateBadge = el('span', 'admin-record-estimate', money(summaryEstimate.total) + (summaryEstimate.unpriced ? ' + quote' : summaryEstimate.from ? ' from' : ' est.'));
+    const estimateBadge = el('span', 'admin-record-estimate', summaryEstimate.unpriced && !summaryEstimate.total ?
+      'Quote needed' : money(summaryEstimate.total) + (summaryEstimate.unpriced ? ' + quote' : summaryEstimate.from ? ' from' : ' est.'));
+    if (enquiry.emailAttention) customer.append(el('small','admin-mail-attention','Check email delivery'));
     if (adminRole === 'owner') {
       const cell = el('span','admin-record-customer-cell');
       const selection = document.createElement('input');
@@ -425,6 +446,7 @@
       detailLine('Fulfilment', enquiry.fulfilment === 'delivery' ? 'Delivery' : 'Collection'),
       detailLine('Received', new Date(enquiry.created_at).toLocaleString('en-GB'))
     );
+    if (method === 'email' && enquiry.customer_mobile) info.append(detailLine('Mobile number', enquiry.customer_mobile));
     if (enquiry.delivery_address) info.append(detailLine('Delivery address', enquiry.delivery_address));
     panel.append(info);
     const items = el('div', 'admin-detail-section');
@@ -457,7 +479,7 @@
     table.append(body); tableWrap.append(table); items.append(tableWrap);
     const total = el('div', 'admin-estimate-summary');
     const totalRow = el('div', 'admin-estimate-title');
-    totalRow.append(el('span', '', 'Estimated menu subtotal'), el('strong', '', money(priceSummary.total)));
+    totalRow.append(el('span', '', 'Estimated menu subtotal'), el('strong', '', priceSummary.total ? money(priceSummary.total) : 'Quote needed'));
     total.append(totalRow);
     const qualifiers = [];
     if (priceSummary.from) qualifiers.push('Includes starting prices');
@@ -642,11 +664,21 @@
       const form = el('form', 'admin-decision-form');
       const [dateWrap,date] = field('Agreed date','date');
       date.value = enquiry.preferred_date;
-      date.min = new Date().toISOString().slice(0,10);
+      date.min = todayLondon();
       const [timeWrap,time] = field('Collection / delivery time','text');
       const [priceWrap,price] = field('Final price (£)','number');
-      price.min='0'; price.step='0.01';
-      price.value = (estimatePrices(enquiry.items || []).total / 100).toFixed(2);
+      price.min='0.01'; price.max='1000000'; price.step='0.01';
+      price.inputMode = 'decimal';
+      const requiresQuote = priceSummary.unpriced || priceSummary.from || !priceSummary.total ||
+        enquiry.fulfilment === 'delivery' || Boolean(enquiry.notes?.trim());
+      if (requiresQuote) {
+        price.placeholder = 'Enter agreed total';
+        priceWrap.append(el('small','admin-muted','Include all custom items and any delivery charge.'));
+      } else {
+        price.value = (priceSummary.total / 100).toFixed(2);
+      }
+      time.maxLength = 100;
+      time.pattern = '.*\\S.*';
       const [noteWrap,note] = field('Internal order notes','text',false);
       const agreementLabel = el('label','admin-approval-attestation');
       const agreementConfirmed = document.createElement('input');
@@ -680,17 +712,26 @@
           declineReason.focus();
           return;
         }
-        if (!window.confirm(action === 'confirm' ? 'Approve this enquiry and send the customer an order confirmation email?' : 'Decline this enquiry and email the reason to the customer?')) return;
+        const finalPence = Math.round(price.valueAsNumber * 100);
+        if (action === 'confirm' && (!Number.isSafeInteger(finalPence) || finalPence < 1 || finalPence > 100000000)) {
+          price.focus();
+          return;
+        }
+        if (!window.confirm(action === 'confirm'
+          ? 'Approve ' + enquiry.reference + ' for ' + money(finalPence) + ' on ' + formatDate(date.value) + ' at ' + time.value.trim() + ' and email the customer?'
+          : 'Decline this enquiry and email the reason to the customer?')) return;
         approve.disabled=decline.disabled=true;
         status.textContent='Processing ' + enquiry.reference + '…';
         try {
           const result = await api({action,id:enquiry.id,confirmedDate:date.value,confirmedTime:time.value,
-            finalTotalPence:Math.round(Number(price.value)*100),
+            finalTotalPence:action === 'confirm' ? finalPence : null,
             notes:action==='decline' ? declineReason.value.trim() : note.value,
             detailsConfirmed:action==='confirm' && agreementConfirmed.checked,
             customerContacted:action==='confirm' && customerContacted.checked});
           await refresh();
-          if (!result.notification || !result.notification.sent) {
+          if (result.notification?.status === 'unconfirmed') {
+            window.alert('Decision saved. Check the email in Resend before attempting another send.');
+          } else if (!result.notification || !result.notification.sent) {
             window.alert('Decision saved, but the customer email was not sent. Use Retry decision email on the enquiry to try again.');
           }
         } catch(error) { status.textContent=error.message; approve.disabled=decline.disabled=false; }
@@ -699,6 +740,26 @@
       decline.addEventListener('click', () => decide('decline'));
       actionBox.append(form); panel.append(actionBox);
     }
+    // Only the authenticated server can look up provider events.
+    const mail = el('div','admin-detail-section');
+    mail.append(el('h3','','Customer emails'));
+    const progress = el('p','admin-muted','');
+    progress.setAttribute('role','status');
+    const check = el('button','button button-outline','Check email delivery');
+    check.type = 'button';
+    check.addEventListener('click', async () => {
+      check.disabled = true;
+      progress.textContent = 'Checking email status…';
+      try {
+        const { messages } = await api({action:'email-status',id:enquiry.id});
+        progress.textContent = messages.length ? messages.map(item =>
+          item.kind + ' — ' + item.status).join(' · ') : 'No email attempts recorded.';
+      } catch {
+        progress.textContent = 'Delivery status unavailable. Check Resend before sending another email.';
+      } finally { check.disabled = false; }
+    });
+    mail.append(check,progress);
+    panel.append(mail);
     // Safe recovery of acknowledgment emails for existing enquiries: the API
     // rejects attempts when the acknowledgment was already sent or queued.
     const retryAcknowledgment = el('button','button button-outline','Send missing acknowledgment email');
@@ -711,23 +772,24 @@
         const result = await api({action:'retry-acknowledgment-email',id:enquiry.id});
         window.alert(result.notification?.sent
           ? 'Acknowledgment email accepted by the email provider.'
-          : 'Acknowledgment email was not sent. Check the Supabase email delivery logs.');
+          : 'Acknowledgment email unconfirmed. Check Resend before attempting another send.');
       } catch(error) { window.alert(error.message); }
       finally { retryAcknowledgment.disabled=false; }
     });
-    panel.append(retryAcknowledgment);
-    if (enquiry.status === 'confirmed' || enquiry.status === 'declined') {
+    if (enquiry.customer_email && enquiry.status === 'pending') mail.append(retryAcknowledgment);
+    if (enquiry.customer_email && !enquiry.auto_declined_at && (enquiry.status === 'declined' ||
+        (enquiry.status === 'confirmed' && order && order.status !== 'cancelled' && order.status !== 'completed'))) {
       const retry = el('button','button button-outline','Send missing / retry decision email');
       retry.type='button';
       retry.addEventListener('click', async () => {
         retry.disabled=true;
         try {
           const result = await api({action:'retry-decision-email',id:enquiry.id});
-          window.alert(result.notification?.sent ? 'Customer email sent.' : 'Email was not sent. Please try again later.');
+          window.alert(result.notification?.sent ? 'Customer email sent.' : 'Email unconfirmed. Check Resend before attempting another send.');
         } catch(error) { window.alert(error.message); }
         finally { retry.disabled=false; }
       });
-      panel.append(retry);
+      mail.append(retry);
     }
     if (adminRole === 'owner') {
       const destructive = el('div','admin-owner-single-delete');
@@ -898,9 +960,12 @@
     if (!deletedPanel.hidden) await loadDeletedRecords();
   });
   async function refresh() {
+    if (dashboard.hidden) return;
+    const requestVersion = ++refreshVersion;
     status.textContent='Loading enquiries…';
     try {
       const data=await api({action:'list',offset:pageOffset,limit:pageSize,status:filter.value,search:search.value.trim()});
+      if (requestVersion !== refreshVersion || dashboard.hidden) return;
       records=data.enquiries || [];
       administrator=data.administrator||'Administrator';
       adminRole=data.adminRole||'operator';
@@ -910,10 +975,19 @@
       matchingTotal=Number(data.total||0);
       pageCounts=data.counts||{pending:0,confirmed:0,declined:0};
       ownerPanel.hidden=adminRole!=='owner';
+      if (ownerPanel.hidden) {
+        userList.replaceChildren(); auditList.replaceChildren(); deletedList.replaceChildren();
+      }
+      const warnings = document.querySelector('#admin-mail-errors');
+      const count = data.emailAttentionCount;
+      warnings.hidden = count === undefined || count === 0;
+      warnings.textContent = count === null ? 'Email tracking unavailable. Check Resend before retrying.' :
+        count + ' failed or delayed email(s) on this page. Open the relevant enquiry to check delivery.';
       orderMap=new Map((data.orders || []).map(order => [order.enquiry_id,order]));
       renderMetrics(); renderRecords();
       try {
         const result = await api({action:'statistics'});
+        if (requestVersion !== refreshVersion || dashboard.hidden) return;
         businessStatistics = result.statistics;
         renderStatistics();
       } catch (statisticsError) {
@@ -970,11 +1044,9 @@
     if(dashboard.hidden || idleSigningOut)return;
     if(Date.now()-idleTimestamp()>=IDLE_LIMIT_MS){
       idleSigningOut=true;
-      try { await signOut(); }
-      finally {
-        idleSigningOut=false;
-        status.textContent='Signed out automatically after 30 minutes of inactivity. Please sign in again.';
-      }
+      try {
+        if (await signOut()) status.textContent='Signed out automatically after 30 minutes of inactivity. Please sign in again.';
+      } finally { idleSigningOut=false; }
       return;
     }
     scheduleIdleCheck();
@@ -983,6 +1055,7 @@
     if(dashboard.hidden || idleSigningOut || !event.isTrusted)return;
     const now=Date.now();
     // Limit storage writes during mouse movement and keyboard input.
+    if(now-idleTimestamp()>=IDLE_LIMIT_MS){void checkIdleTimeout();return;}
     if(now-idleTimestamp()<15000)return;
     saveActivity(now);
     scheduleIdleCheck();
@@ -1005,6 +1078,10 @@
         login.hidden=false;magicLink.hidden=false;dashboard.hidden=true;sessionActions.hidden=true;
         return;
       }
+      if (idleTimestamp() && Date.now() - idleTimestamp() >= IDLE_LIMIT_MS) {
+        if (await signOut()) status.textContent = 'Session expired. Please sign in again.';
+        return;
+      }
       // Verify the signed-in account is an active, email-confirmed administrator
       // before displaying any private dashboard. The API and SQL recheck this
       // for every operation; the owner role still gates destructive actions.
@@ -1018,14 +1095,46 @@
       status.textContent='Administrator access unavailable: '+error.message;
     }
   }
-  async function signOut(){
+  function lockWorkspace() {
+    ++sessionVersion;
+    ++refreshVersion;
     stopIdleTimer();
-    clearActivity();
-    await client.auth.signOut();
-    dashboard.hidden=true;sessionActions.hidden=true;login.hidden=false;magicLink.hidden=false;
-    orders.replaceChildren();selectedForDeletion.clear();deleteTools.hidden=true;deletedPanel.hidden=true;
+    clearTimeout(searchDebounce);
+    closeRecord();
+    currentRecordPanel = currentRecordOwner = lastRecordTrigger = null;
+    recordDialogTitle.textContent = '';
+    dashboard.hidden = sessionActions.hidden = ownerPanel.hidden = deleteTools.hidden = deletedPanel.hidden = true;
+    login.hidden = magicLink.hidden = false;
+    records = []; orderMap.clear(); selectedForDeletion.clear(); businessStatistics = null;
+    administrator = 'Administrator'; adminRole = 'operator'; pageOffset = matchingTotal = 0;
+    search.value = ''; filter.value = 'all'; expenseForm.reset();
+    expenseForm.elements.namedItem('spentOn').value = todayLondon();
+    for (const target of [orders,recordDialogContent,deletedList,userList,auditList,analyticsCards,
+                          activityChart,pipeline,contactBreakdown,metrics]) target.replaceChildren();
+    for (const id of ['login-form','admin-magic-link-form']) document.getElementById(id).reset();
     status.textContent='Signed out.';
   }
+  async function signOut(){
+    // Clear the dialog and cached data immediately, even when the network is offline.
+    lockWorkspace();
+    saveActivity(1);
+    try {
+      const {error} = await client.auth.signOut({scope:'local'});
+      if (error) throw error;
+      clearActivity();
+      return true;
+    } catch {
+      // Expired sentinel prevents reopening a stale session on refresh.
+      saveActivity(1);
+      status.textContent = 'Workspace locked. Sign-out was not confirmed. Reconnect and sign out before sharing this device.';
+      return false;
+    }
+  }
+  client.auth.onAuthStateChange?.((event) => {
+    if (event === 'SIGNED_OUT' && !dashboard.hidden) lockWorkspace();
+  });
+  window.addEventListener('pagehide', () => { if (!dashboard.hidden) lockWorkspace(); });
+  window.addEventListener('pageshow', event => { if (event.persisted) void proceedAfterSignIn(); });
   document.querySelector('#login-form').addEventListener('submit',async event=>{
     event.preventDefault();
     status.textContent='Signing in…';
@@ -1033,6 +1142,7 @@
       email:document.querySelector('#admin-email').value,
       password:document.querySelector('#admin-password').value
     });
+    document.querySelector('#admin-password').value = '';
     if(error){status.textContent=error.message;return;}
     saveActivity(Date.now());
     await proceedAfterSignIn();
@@ -1059,5 +1169,6 @@
   });
   document.querySelector('#admin-refresh').addEventListener('click',refresh);
   document.querySelector('#admin-signout').addEventListener('click',signOut);
+  document.querySelectorAll('#login-form button, #admin-magic-link-form button').forEach(button => button.disabled = false);
   await proceedAfterSignIn();
 })();

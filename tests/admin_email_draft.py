@@ -1,5 +1,6 @@
 """Check real browser-generated admin order-confirmation drafts without sending email."""
 import json
+from datetime import date, timedelta
 import os
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -221,6 +222,9 @@ def test():
                     # Approval must require explicit customer-agreement attestation.
                     pending = json.loads(json.dumps(FAKE_LIST))
                     pending["enquiries"][0]["status"] = "pending"
+                    pending["enquiries"][0]["preferred_date"] = (date.today()+timedelta(days=21)).isoformat()
+                    pending["enquiries"][0]["items"].append({
+                        "name":"Personalised cupcakes", "quantity":1, "priceType":"quote", "estimatedUnitPence":None})
                     pending["orders"] = []
                     pending["counts"] = {"pending": 1, "confirmed": 0, "declined": 0}
                     fixture["list"] = pending
@@ -228,6 +232,11 @@ def test():
                     page.locator(".admin-state-pending").wait_for(state="visible")
                     page.locator(".admin-record-summary").click()
                     form = page.locator("#admin-record-dialog .admin-decision-form")
+                    price = form.locator("input[type=number]")
+                    assert price.input_value() == "", "mixed quotes must not default to a partial subtotal"
+                    price.fill("0")
+                    assert not price.evaluate("field => field.checkValidity()"), "zero total accepted"
+                    price.fill("32.50")
                     checkboxes = form.locator("input[type=checkbox]")
                     assert checkboxes.count() == 2
                     assert not checkboxes.nth(0).is_checked()
@@ -245,6 +254,7 @@ def test():
                     with page.expect_request(lambda req: req.url.endswith("/functions/v1/manage-enquiries") and
                                              json.loads(req.post_data or "{}").get("action") == "confirm") as approved_request:
                         page.get_by_role("button", name="Approve & create order").click()
+                    assert json.loads(approved_request.value.post_data)["finalTotalPence"] == 3250
                     assert json.loads(approved_request.value.post_data)["detailsConfirmed"] is True
                     assert json.loads(approved_request.value.post_data)["customerContacted"] is True
                     page.locator("#admin-record-dialog").wait_for(state="hidden")
@@ -257,6 +267,15 @@ def test():
                         page.get_by_role("button", name="Decline enquiry").click()
                     assert json.loads(declined_request.value.post_data)["detailsConfirmed"] is False
                     assert "cannot fulfil" in json.loads(declined_request.value.post_data)["notes"]
+                    page.locator("#admin-record-dialog").wait_for(state="hidden")
+                    page.locator(".admin-record-summary").click()
+                    page.evaluate("""() => {
+                        localStorage.setItem('cakes-admin-last-activity', String(Date.now()-31*60*1000));
+                        window.dispatchEvent(new Event('focus'));
+                    }""")
+                    page.locator("#admin-dashboard").wait_for(state="hidden")
+                    assert not page.locator("#admin-record-dialog").is_visible()
+                    assert "Test Customer" not in page.locator("body").text_content()
                     assert not errors, (engine, errors)
                     page.close()
                     print(f"PASS {engine}: admin order email uses proper line breaks")

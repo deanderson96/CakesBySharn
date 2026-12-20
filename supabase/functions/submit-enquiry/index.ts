@@ -1,4 +1,5 @@
 import { cors, respond, db, withSiteCors } from '../_shared/common.ts';
+import { alertBakery } from '../_shared/customer-email.ts';
 import { deliverNotification } from '../_shared/deliver-notification.ts';
 const catalog: Record<string, { name: string; price: number | null; type: string }> = {
   'afternoon-tea:0': { name: 'Individual afternoon tea', price: 900, type: 'fixed' },
@@ -21,6 +22,17 @@ const catalog: Record<string, { name: string; price: number | null; type: string
   'cupcakes:3': { name: 'Personalised cupcakes', price: null, type: 'quote' },
   'celebration-cakes:0': { name: '7-inch buttercream cake (Three layers)', price: 4500, type: 'from' }
 };
+// Scope a random per-form request token to the normalised customer request.
+// Reuse the existing UUID primary key for atomic deduplication across workers.
+// Never use caller-supplied IDs as database keys or reveal someone else's reference.
+async function submissionId(token: string, fields: unknown) {
+  const bytes = new Uint8Array(await crypto.subtle.digest('SHA-256',
+    new TextEncoder().encode(JSON.stringify(['cakes-enquiry-v1', token, fields]))));
+  bytes[6] = (bytes[6] & 15) | 128;
+  bytes[8] = (bytes[8] & 63) | 128;
+  const hex = Array.from(bytes.slice(0, 16), b => b.toString(16).padStart(2, '0')).join('');
+  return [hex.slice(0,8),hex.slice(8,12),hex.slice(12,16),hex.slice(16,20),hex.slice(20)].join('-');
+}
 const handleRequest = async (request: Request): Promise<Response> => {
   if (request.method === 'OPTIONS') return new Response(null, { headers: cors });
   if (request.method !== 'POST') return respond({ error: 'Method not allowed' }, 405);
@@ -32,6 +44,10 @@ const handleRequest = async (request: Request): Promise<Response> => {
     try { input = JSON.parse(raw); } catch { return respond({ error: 'Invalid JSON' }, 400); }
     if (!input || typeof input !== 'object' || Array.isArray(input)) return respond({ error: 'Invalid request' }, 400);
     // Invisible field catches simple form-filling bots without exposing an error.
+    if (input.requestId !== undefined && (typeof input.requestId !== 'string' ||
+        !/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(input.requestId))) {
+      return respond({error:'Please refresh your form and try again.'},400);
+    }
     if (String(input.website || '').trim()) return respond({ error: 'Unable to submit enquiry right now' }, 400);
     const name = String(input.name || '').trim();
     const contactMethod = 'email';
@@ -56,11 +72,13 @@ const handleRequest = async (request: Request): Promise<Response> => {
     if (notes.length > 3000 || !Array.isArray(input.items) || input.items.length > 40) return respond({ error: 'Invalid enquiry' }, 400);
     if (input.items.some((entry: unknown) => !entry || typeof entry !== 'object' || Array.isArray(entry) ||
       typeof (entry as { key?: unknown }).key !== 'string' ||
-      !catalog[(entry as { key: string }).key] ||
+      !Object.hasOwn(catalog, (entry as { key: string }).key) ||
       !Number.isInteger((entry as { quantity?: unknown }).quantity) ||
       Number((entry as { quantity: number }).quantity) < 1 ||
       Number((entry as { quantity: number }).quantity) > 50))
       return respond({ error: 'Invalid item' }, 400);
+    if (new Set(input.items.map((item: {key: string}) => item.key)).size !== input.items.length)
+      return respond({error:'Please combine duplicate products.'},400);
     const items = input.items.map((entry: { key: string; quantity: number }) => {
       const product = catalog[entry.key];
       if (!product || !Number.isInteger(entry.quantity) || entry.quantity < 1 || entry.quantity > 50) throw Error('Invalid item');
@@ -71,16 +89,36 @@ const handleRequest = async (request: Request): Promise<Response> => {
     const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('email:' + email.toLowerCase()));
     const key = Array.from(new Uint8Array(hash), b => b.toString(16).padStart(2, '0')).join('');
     const database = db();
+    const id = input.requestId ? await submissionId(input.requestId,
+      [name,email,mobile,date,fulfilment,fulfilment === 'delivery' ? address : null,notes,
+        items.map((item: {key: string;quantity: number})=>[item.key,item.quantity])]) : undefined;
+    async function previousReceipt() {
+      if (!id) return null;
+      const {data: saved, error} = await database.from('enquiries').select('reference')
+        .eq('id',id).is('deleted_at',null).maybeSingle();
+      if (error) throw error;
+      if (!saved) return null;
+      const {data: ack} = await database.from('customer_email_notifications').select('status')
+        .eq('enquiry_id', id).eq('kind','acknowledgment').maybeSingle();
+      return respond({reference:saved.reference, acknowledgmentEmailSent:ack?.status === 'sent'},200);
+    }
+    const previous = await previousReceipt();
+    if (previous) return previous;
     const { data: permitted, error: rateError } = await database.rpc('check_enquiry_rate_limit', { p_key: key });
     if (rateError) throw rateError;
     if (!permitted) return respond({ error: 'Too many enquiries from this contact address or number. Please try again later.' }, 429);
     const { data, error } = await database.from('enquiries').insert({
+      ...(id ? {id} : {}),
       customer_name: name, contact_method: contactMethod,
       customer_email: email,
       customer_mobile: mobile,
       preferred_date: date, fulfilment,
       delivery_address: fulfilment === 'delivery' ? address : null, notes, items
     }).select('id,reference').single();
+    if (error?.code === '23505' && id) {
+      const duplicate = await previousReceipt();
+      if (duplicate) return duplicate;
+    }
     if (error) throw error;
     let acknowledged = false;
     try {
@@ -88,12 +126,22 @@ const handleRequest = async (request: Request): Promise<Response> => {
         kind: 'acknowledgment', name, reference: data.reference
       });
       acknowledged = delivery.sent;
-    } catch (deliveryError) {
-      console.error('Acknowledgment queue error', deliveryError);
+    } catch {
+      console.error('Acknowledgment queue error');
+    }
+    if (Deno.env.get('ENQUIRY_ALERT_TO')) {
+      const task = alertBakery(data.id, data.reference, acknowledged).catch(() =>
+        console.error('Bakery alert unavailable'));
+      // Production keeps the worker alive without delaying the public receipt.
+      const runtime = (globalThis as typeof globalThis & {
+        EdgeRuntime?: {waitUntil: (promise: Promise<unknown>) => void}
+      }).EdgeRuntime;
+      if (runtime) runtime.waitUntil(task);
+      else await task;
     }
     return respond({ reference: data.reference, acknowledgmentEmailSent: acknowledged }, 201);
   } catch (error) {
-    console.error(error);
+    console.error('Enquiry submission unavailable');
     return respond({ error: 'Unable to submit enquiry right now' }, 500);
   }
 };
