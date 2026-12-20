@@ -32,6 +32,7 @@ jobs:
           node scripts/build-pages.mjs
           node --test tests/handlers.test.mjs
           python3 tests/test_required_contact_details.py
+          bash tests/backup.sh
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -76,6 +77,8 @@ jobs:
         run: python tests/smoke.py
       - name: Check admin email draft formatting
         run: python tests/admin_email_draft.py
+      - name: Check the pinned browser SDK and login form with no credentials
+        run: python tests/login_shell.py
 
   staged-database-check:
     if: github.event_name != 'schedule'

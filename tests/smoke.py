@@ -86,7 +86,7 @@ def run():
                         page.locator("#submit-online-enquiry").click()
                         page.locator("#online-enquiry-result.enquiry-result--error").wait_for()
                         page.locator("#submit-online-enquiry").click()
-                        page.wait_for_function("document.querySelector('#online-enquiry-result').textContent.includes('CBS-TEST123456')")
+                        page.locator("#online-enquiry-result").get_by_text("CBS-TEST123456", exact=True).wait_for()
                         assert len(submissions) == 2
                         assert submissions[0]["requestId"] and submissions[0] == submissions[1]
                         receipt = page.locator("#online-enquiry-result").inner_text()
