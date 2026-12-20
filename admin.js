@@ -1,6 +1,11 @@
 (async () => {
   const config = window.CAKES_ORDER_CONFIG || {};
   const status = document.querySelector('#admin-status');
+  const dialogStatus = document.querySelector('#dialog-status');
+  // A modal makes the rest of the page inert. Keep errors and confirmations accessible inside it.
+  new MutationObserver(() => {
+    if (document.querySelector('#admin-record-dialog').open) dialogStatus.textContent = status.textContent;
+  }).observe(status,{childList:true});
   if (!config.supabaseUrl || !config.supabaseAnonKey) { status.textContent = 'Order backend is not configured yet.'; return; }
   let createClient;
   try {
@@ -193,14 +198,19 @@
   const metrics = document.querySelector('#admin-metrics');
   const empty = document.querySelector('#admin-empty');
   const search = document.querySelector('#admin-search');
-  const filter = document.querySelector('#admin-filter');
+  let inboxStatus = 'all';
+  const sectionButtons = [...dashboard.querySelectorAll('[data-view]')];
+  const accessButton = document.querySelector('[data-view="access"]');
+  let activeView = 'inbox';
+  let reportVersion = 0;
+  let securityVersion = 0;
   const sessionActions = document.querySelector('#admin-session-actions');
   let records = [];
   let orderMap = new Map();
   let administrator='Administrator';
   let adminRole='operator';
   let pageOffset=0,matchingTotal=0;
-  let pageCounts={pending:0,confirmed:0,declined:0};
+  let pageCounts = null;
   const pageSize=25;
   // Selection persists across paginated pages, but never across sign-outs.
   const selectedForDeletion = new Map();
@@ -384,7 +394,9 @@
     currentRecordPanel=panel;
     currentRecordOwner=details;
     recordDialogTitle.textContent=enquiry.customer_name+' · '+enquiry.reference;
+    dialogStatus.textContent='';
     recordDialogContent.replaceChildren(panel);
+    recordDialogContent.scrollTop=0;
     recordDialog.showModal();
     panel.dispatchEvent(new Event('admin-record-open'));
     closeRecordDialog.focus();
@@ -394,6 +406,7 @@
     if(event.target===recordDialog)closeRecord();
   });
   recordDialog.addEventListener('close',()=>{
+    dialogStatus.textContent='';
     if(currentRecordOwner?.isConnected && currentRecordPanel)currentRecordOwner.append(currentRecordPanel);
     else currentRecordPanel?.remove();
     currentRecordPanel=null;currentRecordOwner=null;
@@ -401,19 +414,41 @@
     if(lastRecordTrigger?.isConnected)lastRecordTrigger.focus();
     lastRecordTrigger=null;
   });
+  function orderState(enquiry,order) {
+    if (order?.status === 'completed') return 'Completed';
+    if (order?.status === 'cancelled') return 'Cancelled';
+    return statusLabel(enquiry.status);
+  }
+  const dateInLondon = new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/London',year:'numeric',month:'2-digit',day:'2-digit'});
+  function shortNotice(enquiry) {
+    if (enquiry.status !== 'pending' || !enquiry.created_at || !enquiry.preferred_date) return false;
+    const received = new Date(enquiry.created_at);
+    if (Number.isNaN(received.getTime())) return false;
+    const days = (Date.parse(enquiry.preferred_date) - Date.parse(dateInLondon.format(received))) / 86400000;
+    return days >= 0 && days < 14;
+  }
   function renderRecord(enquiry) {
     const order = orderMap.get(enquiry.id);
     const method = contactMethod(enquiry);
     const details = el('details', 'admin-record');
     const summary = el('summary', 'admin-record-summary');
     const customer = el('span', 'admin-record-customer');
-    customer.append(el('strong', '', enquiry.customer_name), el('small', '', enquiry.reference));
-    const requested = el('span', 'admin-record-date', formatDate(enquiry.preferred_date));
-    const contact = el('span', 'admin-record-contact', contactLabel(method));
-    const state = el('span', 'admin-state admin-state-' + enquiry.status, statusLabel(enquiry.status));
+    const products = (enquiry.items || []).map(i => i.quantity + ' × ' + i.name).join(', ');
+    customer.append(el('strong', '', enquiry.customer_name), el('span','product-preview',products || 'Custom request'),
+      el('small', '', order?.order_reference || enquiry.reference));
+    if (shortNotice(enquiry)) customer.append(el('small','short-flag','Short notice'));
+    if (enquiry.status === 'pending' && enquiry.replies?.length) customer.append(el('small','reply-flag','Reply recorded'));
+    const date = order?.agreed_date || enquiry.preferred_date;
+    const requested = el('span', 'admin-record-date', formatDate(date));
+    if (order?.agreed_time) requested.append(el('small','',order.agreed_time));
+    const fulfilment = (order?.fulfilment || enquiry.fulfilment) === 'delivery' ? 'Delivery' : 'Collection';
+    const contact = el('span', 'admin-record-contact', fulfilment);
+    const state = el('span', 'admin-state admin-state-' + enquiry.status, orderState(enquiry,order));
+    if (order?.status === 'cancelled' || order?.status === 'completed') state.classList.add('closed-order');
     const summaryEstimate = estimatePrices(enquiry.items || []);
-    const estimateBadge = el('span', 'admin-record-estimate', summaryEstimate.unpriced && !summaryEstimate.total ?
-      'Quote needed' : money(summaryEstimate.total) + (summaryEstimate.unpriced ? ' + quote' : summaryEstimate.from ? ' from' : ' est.'));
+    const estimateBadge = el('span', 'admin-record-estimate', order ? money(order.total_pence)
+      : !summaryEstimate.total ? 'Quote needed' : (summaryEstimate.from ? 'From ' : '') + money(summaryEstimate.total)
+        + (summaryEstimate.unpriced ? ' + quote' : summaryEstimate.from ? '' : ' est.'));
     if (enquiry.emailAttention) customer.append(el('small','admin-mail-attention','Check email delivery'));
     if (adminRole === 'owner') {
       const cell = el('span','admin-record-customer-cell');
@@ -437,18 +472,35 @@
     }
     details.append(summary);
     const panel = el('div', 'admin-record-panel');
+    const taskNav = el('div','task-nav');
+    taskNav.setAttribute('role','group');
+    taskNav.setAttribute('aria-label','Enquiry actions');
+    const context = el('div','record-context');
+    context.append(el('strong','',orderState(enquiry,order)),el('span','',fulfilment + ' · ' + formatDate(date)
+      + (order?.agreed_time ? ' · ' + order.agreed_time : '')),el('strong','',estimateBadge.textContent));
+    if (shortNotice(enquiry)) context.append(el('span','short-flag','Requested with less than two weeks’ notice'));
+    panel.append(context,taskNav);
+    const overview = el('div','record-overview');
     const info = el('div', 'admin-detail-grid');
-    info.append(
-      detailLine('Customer', enquiry.customer_name),
-      detailLine('Preferred contact', contactLabel(method)),
-      detailLine(method === 'email' ? 'Email address' : 'UK mobile number', contactValue(enquiry)),
-      detailLine('Requested date', formatDate(enquiry.preferred_date)),
-      detailLine('Fulfilment', enquiry.fulfilment === 'delivery' ? 'Delivery' : 'Collection'),
-      detailLine('Received', new Date(enquiry.created_at).toLocaleString('en-GB'))
-    );
-    if (method === 'email' && enquiry.customer_mobile) info.append(detailLine('Mobile number', enquiry.customer_mobile));
-    if (enquiry.delivery_address) info.append(detailLine('Delivery address', enquiry.delivery_address));
-    panel.append(info);
+    function contactInfo(label,value,href) {
+      const line = detailLine(label,value);
+      if (href) {
+        const link=el('a','',value);
+        link.href=href;
+        line.lastChild.replaceWith(link);
+      }
+      return line;
+    }
+    if (enquiry.customer_email) info.append(contactInfo('Email', enquiry.customer_email,
+      'mailto:' + encodeURIComponent(enquiry.customer_email)));
+    if (enquiry.customer_mobile) info.append(contactInfo('Mobile', enquiry.customer_mobile,
+      'tel:' + enquiry.customer_mobile.replace(/[^+0-9]/g,'')));
+    info.append(detailLine('Received',new Date(enquiry.created_at).toLocaleString('en-GB',{timeZone:'Europe/London'})));
+    if (enquiry.delivery_address) info.append(detailLine('Delivery address',enquiry.delivery_address));
+    if (order && date !== enquiry.preferred_date) info.append(detailLine('Originally requested',formatDate(enquiry.preferred_date)));
+    if (order?.notes) info.append(detailLine('Internal order notes',order.notes));
+    if (enquiry.status === 'declined' && enquiry.sharn_notes) info.append(detailLine('Reason for declining',enquiry.sharn_notes));
+    overview.append(info);
     const items = el('div', 'admin-detail-section');
     items.append(el('h3', '', 'Order request'));
     const priceSummary = estimatePrices(enquiry.items || []);
@@ -489,16 +541,16 @@
     items.append(total);
     if (enquiry.notes) items.append(detailLine('Customer requirements', enquiry.notes));
     if (enquiry.auto_declined_at) items.append(detailLine('Review outcome', 'Automatically declined after 28 days without approval. Customer not automatically notified.'))
-    panel.append(items);
+    overview.append(items);
     if (enquiry.replies && enquiry.replies.length) {
       const history = el('div', 'admin-detail-section');
       history.append(el('h3', '', 'Correspondence history'));
       enquiry.replies.forEach(reply => history.append(el('p', 'admin-history-entry', new Date(reply.sent_at).toLocaleString('en-GB') + ' — ' + reply.message)));
-      panel.append(history);
+      overview.append(history);
     }
     const reply = el('div', 'admin-detail-section');
     reply.append(el('h3', '', 'Reply to customer'));
-    reply.append(el('p', 'admin-muted', 'Messages open in your chosen app; they are not sent automatically. Record the reply only after sending it.'));
+    reply.append(el('p', 'admin-muted', 'Write your message, send it in your own app, then record the reply here. Your greeting and reference are added for you.'));
     const replyForm = el('form', 'admin-reply-form');
     const replyLabel = el('label', '', 'Your message');
     const replyText = document.createElement('textarea');
@@ -532,8 +584,24 @@
       catch(error) { status.textContent = error.message; recordReply.disabled = false; }
     });
     replyActions.append(draft, copy, recordReply);
-    replyForm.append(replyLabel, replyActions);
-    reply.append(replyForm); panel.append(reply);
+    const starters = el('div','reply-starters');
+    const quickReply = (label, message) => {
+      const button = el('button','button button-outline',label);
+      button.type='button';
+      button.addEventListener('click', () => {
+        if (replyText.value.trim() && !window.confirm('Replace your current draft?')) return;
+        replyText.value = message;
+        replyText.focus();
+      });
+      starters.append(button);
+    };
+    if (enquiry.status === 'pending') {
+      quickReply('Ask for details', 'Thanks for your enquiry. Could you let me know how many people this is for and any flavours or design you have in mind?');
+      quickReply('Check timing', 'Thanks for your enquiry for ' + formatDate(date) + '. What time would suit you for ' + fulfilment.toLowerCase() + '? I’ll check availability and confirm the price with you.');
+    }
+    replyForm.append(starters, replyLabel, replyActions);
+    reply.append(replyForm);
+    const tasks = new Map([['review',['Details',overview]],['reply',['Reply',reply]]]);
     if (order) {
       const box = el('div', 'admin-detail-section admin-order-section');
       box.append(el('h3', '', 'Approved order'));
@@ -556,7 +624,7 @@
         'Items:', ...(enquiry.items.length ? enquiry.items.map(i => '- ' + i.quantity + ' × ' + i.name) : ['Custom request']), '',
         'Total: £' + (order.total_pence / 100).toFixed(2),
         (order.fulfilment === 'delivery' ? 'Delivery' : 'Collection') + ': ' + order.agreed_date + ' — ' + order.agreed_time,
-        ...(order.notes ? ['', 'Notes: ' + order.notes] : []), '',
+        '',
         'Cakes by Sharn'
       ].join('\n');
       const actions = el('div', 'admin-actions');
@@ -605,7 +673,7 @@
         box.append(detailLine('Cancellation reason',order.cancellation_reason));
       const ledgerBox=el('div','admin-order-payment');
       ledgerBox.append(el('h4','','Payments and refunds'));
-      const paymentSummary=el('p','admin-muted','Expand the enquiry to load recorded payments.');
+      const paymentSummary=el('p','admin-muted','Loading recorded payments…');
       ledgerBox.append(paymentSummary);
       async function loadPaymentSummary(){
         if(!order.id)return;
@@ -656,14 +724,31 @@
         finally{record.disabled=false;}
       });
       ledgerBox.append(paymentForm);
-      box.append(actions,ledgerBox);panel.append(box);
+      const active = !order.status || order.status === 'approved';
+      if (active) {
+        if (order.customer_notified_at) {
+          const manual = el('details','admin-manual');
+          manual.append(el('summary','','Manual confirmation options'));
+          for (const button of [...actions.children].slice(0,2)) manual.append(button);
+          box.append(manual);
+        } else {
+          box.append(el('p','admin-muted','Check email delivery before sending a manual confirmation.'));
+        }
+        box.append(actions);
+      }
+      overview.prepend(box);
+      tasks.set('payments',['Payments',ledgerBox]);
     }
     if (enquiry.status === 'pending') {
       const actionBox = el('div', 'admin-detail-section admin-decision-section');
-      actionBox.append(el('h3', '', 'Review & decide'));
+      actionBox.append(el('h3', '', 'Approve this order'),
+        el('p','admin-muted','Use the agreed details below. Approving creates an order and sends the customer a confirmation email.'),
+        el('p','task-products',products || 'Custom request'));
+      if (enquiry.notes) actionBox.append(detailLine('Customer requirements',enquiry.notes));
+      if (enquiry.delivery_address) actionBox.append(detailLine('Delivery address',enquiry.delivery_address));
       const form = el('form', 'admin-decision-form');
       const [dateWrap,date] = field('Agreed date','date');
-      date.value = enquiry.preferred_date;
+      date.value = enquiry.preferred_date >= todayLondon() ? enquiry.preferred_date : '';
       date.min = todayLondon();
       const [timeWrap,time] = field('Collection / delivery time','text');
       const [priceWrap,price] = field('Final price (£)','number');
@@ -678,34 +763,44 @@
         price.value = (priceSummary.total / 100).toFixed(2);
       }
       time.maxLength = 100;
+      time.placeholder = 'e.g. 2–3 pm';
       time.pattern = '.*\\S.*';
       const [noteWrap,note] = field('Internal order notes','text',false);
+      note.maxLength=1500;
+      note.placeholder='Optional, staff only';
       const agreementLabel = el('label','admin-approval-attestation');
       const agreementConfirmed = document.createElement('input');
       agreementConfirmed.type = 'checkbox';
       agreementConfirmed.required = true;
       agreementLabel.append(agreementConfirmed,document.createTextNode(
-        'I confirm that I have discussed and agreed all order details, including the final price, date and collection/delivery arrangements, with the customer.'
+        'I have agreed all order details with the customer, including price, date, time and fulfilment.'
       ));
       const contactedLabel = el('label','admin-approval-attestation');
       const customerContacted = document.createElement('input');
       customerContacted.type = 'checkbox';
       customerContacted.required = true;
       contactedLabel.append(customerContacted, document.createTextNode(
-        'I confirm that I have personally contacted the customer before approving this order.'
+        'I have personally contacted the customer.'
       ));
       const [reasonWrap,declineReason] = field('Reason for declining (sent to customer by email)','text',false);
       declineReason.maxLength = 500;
       declineReason.placeholder = 'Explain why the request cannot be accepted (at least 10 characters)';
-      reasonWrap.style.gridColumn = '1 / -1';
+      const declineBox = el('form','admin-detail-section decline-form');
+      declineBox.append(el('h3','','Decline this enquiry'),
+        el('p','admin-muted','The customer will receive this reason by email. Keep private notes out of your message.'));
+      declineReason.required=true;
+      declineReason.minLength=10;
       const approve = el('button','button button-primary','Approve & create order');
       approve.type='submit';
       const decline = el('button','button button-outline','Decline enquiry');
-      decline.type='button';
+      decline.type='submit';
       const actions = el('div','admin-actions');
-      actions.append(approve,decline);
-      form.append(dateWrap,timeWrap,priceWrap,noteWrap,agreementLabel,contactedLabel,reasonWrap,actions);
+      actions.append(approve);
+      form.append(dateWrap,timeWrap,priceWrap,noteWrap,contactedLabel,agreementLabel,actions);
+      declineBox.append(reasonWrap,decline);
+      for (const input of [date,time,price]) input.addEventListener('input',()=>{ agreementConfirmed.checked=false; });
       async function decide(action) {
+        if (approve.disabled || decline.disabled) return;
         if (action === 'confirm' && !form.reportValidity()) return;
         if (action === 'decline' && declineReason.value.trim().length < 10) {
           status.textContent = 'Enter a decline reason of at least 10 characters before sending the customer email.';
@@ -732,13 +827,17 @@
           if (result.notification?.status === 'unconfirmed') {
             window.alert('Decision saved. Check the email in Resend before attempting another send.');
           } else if (!result.notification || !result.notification.sent) {
-            window.alert('Decision saved, but the customer email was not sent. Use Retry decision email on the enquiry to try again.');
+            window.alert('Decision saved, but the customer email was not sent. Open Emails on the enquiry to check it before retrying.');
+          } else if (!dashboard.hidden) {
+            status.textContent = (action==='confirm' ? 'Order approved' : 'Enquiry declined') + ' · ' + enquiry.reference + ' · Customer email accepted for sending.';
           }
         } catch(error) { status.textContent=error.message; approve.disabled=decline.disabled=false; }
       }
       form.addEventListener('submit', event => { event.preventDefault(); decide('confirm'); });
-      decline.addEventListener('click', () => decide('decline'));
-      actionBox.append(form); panel.append(actionBox);
+      declineBox.addEventListener('submit', event => { event.preventDefault(); decide('decline'); });
+      actionBox.append(form);
+      tasks.set('approve',['Approve',actionBox]);
+      tasks.set('decline',['Decline',declineBox]);
     }
     // Only the authenticated server can look up provider events.
     const mail = el('div','admin-detail-section');
@@ -759,7 +858,8 @@
       } finally { check.disabled = false; }
     });
     mail.append(check,progress);
-    panel.append(mail);
+    mail.prepend(el('p','admin-muted',enquiry.emailAttention ? 'An email needs attention. Check delivery before retrying.' : 'Check delivery before sending a missing email.'));
+    tasks.set('emails',[enquiry.emailAttention ? 'Emails •' : 'Emails',mail]);
     // Safe recovery of acknowledgment emails for existing enquiries: the API
     // rejects attempts when the acknowledgment was already sent or queued.
     const retryAcknowledgment = el('button','button button-outline','Send missing acknowledgment email');
@@ -782,6 +882,7 @@
       const retry = el('button','button button-outline','Send missing / retry decision email');
       retry.type='button';
       retry.addEventListener('click', async () => {
+        if (!window.confirm('Try to send the decision email for ' + enquiry.reference + ' again?')) return;
         retry.disabled=true;
         try {
           const result = await api({action:'retry-decision-email',id:enquiry.id});
@@ -801,13 +902,29 @@
       }]));
       destructive.append(remove,el('p','admin-muted',
         'Dean only. Removes this record from active Orders; retains all accounting and audit history. Restorable.'));
-      panel.append(destructive);
+      overview.append(destructive);
     }
+    function activateTask(id) {
+      for (const [name,[,content]] of tasks) content.hidden = id !== name;
+      for (const button of taskNav.children) button.setAttribute('aria-pressed', String(button.dataset.task === id));
+      dialogStatus.textContent = '';
+      if (currentRecordPanel === panel) recordDialogContent.scrollTop = 0;
+    }
+    for (const [name,[label,content]] of tasks) {
+      const button=el('button','',label);
+      button.type='button'; button.dataset.task=name;
+      button.addEventListener('click',()=>activateTask(name));
+      taskNav.append(button);
+      panel.append(content);
+    }
+    panel.addEventListener('admin-record-open',()=>activateTask('review'));
+    activateTask('review');
     details.append(panel);
     summary.setAttribute('aria-haspopup','dialog');
-    summary.setAttribute('aria-label','Open details for '+enquiry.customer_name+', '+enquiry.reference);
+    summary.setAttribute('aria-label','Open details for '+enquiry.customer_name+', '+enquiry.reference+', '+state.textContent+', '+formatDate(date)+', '+fulfilment+', '+estimateBadge.textContent);
     summary.addEventListener('click',event=>{
       event.preventDefault();
+      clearTimeout(searchDebounce);
       openRecord(enquiry,details,panel,summary);
     });
     return details;
@@ -818,8 +935,11 @@
     records.forEach(enquiry=>orders.append(renderRecord(enquiry)));
     updateDeleteSelection();
     empty.hidden=records.length>0;
-    document.querySelector('#admin-list-caption').textContent=matchingTotal+
-      ' matching enquiries · Select a row for details and actions';
+    document.querySelector('#admin-list-caption').textContent = matchingTotal +
+      (matchingTotal === 1 ? ' result' : ' results') + ' · Most recent first';
+    document.querySelector('#empty-message').textContent = search.value.trim() ? 'No matching enquiries.' :
+      inboxStatus === 'pending' ? 'All caught up. No enquiries need review.' : 'No enquiries here yet.';
+    document.querySelector('#reset-inbox').hidden = !search.value.trim() && inboxStatus === 'all';
     document.querySelector('#admin-pagination').hidden=matchingTotal<=pageSize;
     document.querySelector('#admin-prev-page').disabled=pageOffset===0;
     document.querySelector('#admin-next-page').disabled=pageOffset+records.length>=matchingTotal;
@@ -885,31 +1005,72 @@
     });
     activityChart.setAttribute('aria-label',months.map(item => item.month + ': ' + item.enquiries + ' enquiries and ' + item.orders + ' orders').join('; '));
   }
+  function chooseStatus(next) {
+    clearTimeout(searchDebounce);
+    pageOffset=0;
+    inboxStatus=next;
+    refresh();
+  }
+  document.querySelector('#reset-inbox').addEventListener('click',()=>{
+    search.value='';
+    chooseStatus('all');
+  });
   function renderMetrics(){
-    const stats=[
-      ['Matching enquiries',matchingTotal,'all'],
-      ['Awaiting review',pageCounts.pending,'pending'],
-      ['Approved enquiries',pageCounts.confirmed,'confirmed'],
-      ['Declined enquiries',pageCounts.declined,'declined']
-    ];
+    const options = [['All','all'],['To review','pending'],['Approved','confirmed'],['Declined','declined']];
+    const focused = metrics.contains(document.activeElement);
     metrics.replaceChildren();
-    stats.forEach(([label,value,target])=>{
+    for (const [label,target] of options) {
       const tile=el('button','admin-metric');
       tile.type='button';
-      tile.append(el('span','admin-metric-label',label),el('strong','admin-metric-value',String(value)));
-      tile.addEventListener('click',()=>{filter.value=target;pageOffset=0;refresh();});
+      tile.dataset.status=target;
+      tile.setAttribute('aria-pressed',String(inboxStatus===target));
+      tile.setAttribute('aria-controls','admin-orders');
+      tile.append(el('span','admin-metric-label',label));
+      // The API scopes counts to the active status. Only display counts we have measured.
+      const count = target === inboxStatus ? matchingTotal : pageCounts?.[target];
+      if (Number.isInteger(count)) tile.append(el('strong','admin-metric-value',String(count)));
+      tile.addEventListener('click',()=>chooseStatus(target));
       metrics.append(tile);
-    });
+      if (focused && target===inboxStatus) tile.focus({preventScroll:true});
+    }
   }
+  async function refreshReports(){
+    const request=++reportVersion;
+    analyticsCards.replaceChildren(el('p','admin-muted','Loading reports…'));
+    for (const node of [activityChart,pipeline,contactBreakdown]) node.replaceChildren();
+    try {
+      const {statistics}=await api({action:'statistics'});
+      if (request!==reportVersion || dashboard.hidden) return;
+      businessStatistics=statistics;
+      renderStatistics();
+    } catch(error) {
+      if (request===reportVersion && !dashboard.hidden)
+        analyticsCards.replaceChildren(el('p','admin-muted','Reports are unavailable. Please refresh to try again.'));
+    }
+  }
+  function showView(name) {
+    if (name==='access' && adminRole!=='owner') return;
+    activeView=name;
+    for (const button of sectionButtons) {
+      const selected=button.dataset.view === name;
+      button.setAttribute('aria-pressed',String(selected));
+      document.getElementById(button.getAttribute('aria-controls')).hidden=!selected;
+    }
+    if (name==='reports') refreshReports();
+    if (name==='access') refreshOwner();
+  }
+  for (const button of sectionButtons) button.addEventListener('click',()=>showView(button.dataset.view));
   const ownerPanel=document.querySelector('#admin-owner-panel');
   const userList=document.querySelector('#admin-user-list');
   const auditList=document.querySelector('#admin-audit-list');
   async function refreshOwner(){
     if(adminRole!=='owner')return;
+    const request=++securityVersion;
     try{
       const [accounts,history]=await Promise.all([
         api({action:'owner-admins'}),api({action:'owner-audit'})
       ]);
+      if (request!==securityVersion || dashboard.hidden || adminRole!=='owner') return;
       userList.replaceChildren();
       (accounts.admins||[]).forEach(account=>{
         const row=el('div','admin-owner-row'),identity=el('div','');
@@ -964,7 +1125,7 @@
     const requestVersion = ++refreshVersion;
     status.textContent='Loading enquiries…';
     try {
-      const data=await api({action:'list',offset:pageOffset,limit:pageSize,status:filter.value,search:search.value.trim()});
+      const data=await api({action:'list',offset:pageOffset,limit:pageSize,status:inboxStatus,search:search.value.trim()});
       if (requestVersion !== refreshVersion || dashboard.hidden) return;
       records=data.enquiries || [];
       administrator=data.administrator||'Administrator';
@@ -973,7 +1134,13 @@
       const emailHealth=document.querySelector('#admin-email-health');
       emailHealth.hidden=data.emailSecretConfigured!==false;
       matchingTotal=Number(data.total||0);
-      pageCounts=data.counts||{pending:0,confirmed:0,declined:0};
+      pageCounts=inboxStatus==='all'?data.counts:null;
+      if (pageOffset && matchingTotal<=pageOffset) {
+        pageOffset=Math.max(0,Math.floor((matchingTotal-1)/pageSize)*pageSize);
+        return refresh();
+      }
+      accessButton.hidden=adminRole!=='owner';
+      if (activeView==='access' && accessButton.hidden) showView('inbox');
       ownerPanel.hidden=adminRole!=='owner';
       if (ownerPanel.hidden) {
         userList.replaceChildren(); auditList.replaceChildren(); deletedList.replaceChildren();
@@ -985,25 +1152,21 @@
         count + ' failed or delayed email(s) on this page. Open the relevant enquiry to check delivery.';
       orderMap=new Map((data.orders || []).map(order => [order.enquiry_id,order]));
       renderMetrics(); renderRecords();
-      try {
-        const result = await api({action:'statistics'});
-        if (requestVersion !== refreshVersion || dashboard.hidden) return;
-        businessStatistics = result.statistics;
-        renderStatistics();
-      } catch (statisticsError) {
-        analyticsCards.replaceChildren(el('p','admin-muted','Business statistics are temporarily unavailable: ' + statisticsError.message));
+      status.textContent='';
+      if (activeView==='reports') await refreshReports();
+      if (activeView==='access') await refreshOwner();
+    } catch(error) {
+      if (requestVersion===refreshVersion && !dashboard.hidden) {
+        status.textContent = 'Could not refresh enquiries. ' + error.message;
       }
-      status.textContent=administrator+' ('+(adminRole==='owner'?'Owner':'Operations')+') · '+
-        matchingTotal+' matching enquiries';
-      if(adminRole==='owner')await refreshOwner();
-    } catch(error) { status.textContent=error.message; }
+    }
   }
   let searchDebounce;
   search.addEventListener('input',() => {
     clearTimeout(searchDebounce);
     searchDebounce=setTimeout(()=>{pageOffset=0;refresh();},300);
   });
-  filter.addEventListener('change',()=>{pageOffset=0;refresh();});
+
   document.querySelector('#admin-prev-page').addEventListener('click',()=>{
     pageOffset=Math.max(0,pageOffset-pageSize);refresh();
   });
@@ -1107,7 +1270,13 @@
     login.hidden = magicLink.hidden = false;
     records = []; orderMap.clear(); selectedForDeletion.clear(); businessStatistics = null;
     administrator = 'Administrator'; adminRole = 'operator'; pageOffset = matchingTotal = 0;
-    search.value = ''; filter.value = 'all'; expenseForm.reset();
+    ++reportVersion;
+    ++securityVersion;
+    accessButton.hidden=true;
+    pageCounts=null;
+    showView('inbox');
+    search.value = ''; inboxStatus = 'all'; expenseForm.reset();
+    dialogStatus.textContent = '';
     expenseForm.elements.namedItem('spentOn').value = todayLondon();
     for (const target of [orders,recordDialogContent,deletedList,userList,auditList,analyticsCards,
                           activityChart,pipeline,contactBreakdown,metrics]) target.replaceChildren();
@@ -1149,7 +1318,9 @@
   });
   document.querySelector('#admin-magic-link-form').addEventListener('submit',async event=>{
     event.preventDefault();
-    const email=document.querySelector('#admin-magic-email').value.trim();
+    const emailField=document.querySelector('#admin-email');
+    if (!emailField.reportValidity()) return;
+    const email=emailField.value.trim();
     const button=event.currentTarget.querySelector('button[type="submit"]');
     button.disabled=true;
     status.textContent='Requesting sign-in link…';

@@ -6,44 +6,57 @@
 <meta name="robots" content="noindex,nofollow"><meta name="theme-color" content="#08b7bb"><link rel="icon" href="assets/favicon.svg" type="image/svg+xml"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;600;700&family=DM+Serif+Display&family=Dancing+Script:wght@600&display=swap" rel="stylesheet"><title>Enquiries & Orders | Cakes by Sharn</title>
 <link rel="stylesheet" href="styles.css?v=20261220b"><script defer src="order-config.js?v=1"></script><script defer src="admin.js?v=20261220b"></script></head>
 <body class="admin-page">
-<div class="announcement"><span class="announcement-sparkle" aria-hidden="true">✳</span> Cakes by Sharn · Private operations <span class="announcement-sparkle" aria-hidden="true">✳</span></div><header class="admin-topbar"><div class="container admin-topbar-inner"><a class="brand" href="index.html" aria-label="Cakes by Sharn homepage"><img src="assets/cakes-by-sharn-logo.jpg" alt="" width="54" height="54"><span class="brand-text">Cakes by <strong>Sharn</strong></span></a><span class="admin-private-label"><span class="admin-private-dot" aria-hidden="true"></span> Private operations workspace</span></div></header>
+<header class="admin-topbar"><div class="container admin-topbar-inner">
+  <a class="brand" href="/" aria-label="Cakes by Sharn home">
+        <svg viewBox="0 0 48 48" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="24" cy="24" r="23" fill="currentColor" stroke="none"/>
+          <g stroke="#fffaf2"><path d="M11 33h26M14 32V21c0-4 20-4 20 0v11M14 23q2.5 6 5 0 2.5 6 5 0 2.5 6 5 0 2.5 6 5 0M14 29h20"/><circle cx="24" cy="15" r="3" fill="#f3b9a2"/><path d="M24 12q0-4 4-4"/></g>
+        </svg>
+        <span class="brand-text">Cakes by <strong>Sharn</strong></span>
+      </a>
+  <span class="admin-private-label"><span class="admin-private-dot" aria-hidden="true"></span> Staff only</span>
+  <div id="admin-session-actions" hidden>
+    <button id="admin-refresh" class="button button-outline" type="button">Refresh</button>
+    <button id="admin-signout" class="button button-outline" type="button">Sign out</button>
+  </div>
+</div></header>
 <main class="container admin-shell">
-<div class="admin-page-heading"><div><p class="eyebrow">Cakes by Sharn / Operations</p><h1>Enquiries <em>&</em> Orders</h1><p class="admin-muted">Review customer requests, agree the details and manage every order in one place. For security, the dashboard signs you out after 30 minutes without activity.</p></div><div id="admin-session-actions" hidden><span class="admin-session-indicator">● Secure session · 30-minute idle timeout</span><button id="admin-refresh" class="button button-outline" type="button">↻ Refresh</button> <button id="admin-signout" class="button button-outline" type="button">Sign out</button></div></div>
-<section id="admin-login" class="admin-login-card"><h2>Welcome back</h2><p class="admin-muted">Sign in with the email address and password of an approved administrator.</p><form id="login-form" method="post"><label>Email address<input id="admin-email" type="email" autocomplete="username" required></label><label>Password<input id="admin-password" type="password" autocomplete="current-password" required></label><button class="button button-primary" type="submit" disabled>Sign in securely</button></form></section>
-<section id="admin-magic-link" class="admin-login-card">
-<h2>Sign in with an email link</h2>
-<p class="admin-muted">Use your registered administrator email address to request a one-time sign-in link.</p>
-<form id="admin-magic-link-form" method="post"><label>Email address<input id="admin-magic-email" type="email" autocomplete="email" required></label><button class="button button-outline" type="submit" disabled>Email me a sign-in link</button></form>
+<h1 class="sr-only">Cakes by Sharn staff area</h1>
+<p id="admin-status" class="admin-live-status" role="status" aria-live="polite"></p>
+<section id="admin-login" class="admin-login-card">
+  <p class="eyebrow">Cakes by Sharn</p>
+  <h2>Welcome back</h2>
+  <p class="admin-muted">Sign in to review enquiries and manage orders.</p>
+  <form id="login-form" method="post">
+    <label>Email address<input id="admin-email" type="email" autocomplete="username" required></label>
+    <label>Password<input id="admin-password" type="password" autocomplete="current-password" required></label>
+    <button class="button button-primary" type="submit" disabled>Sign in securely</button>
+  </form>
+  <div id="admin-magic-link">
+    <p class="admin-muted">Prefer a one-time link? Enter just your email above.</p>
+    <form id="admin-magic-link-form" method="post">
+      <button class="button button-outline" type="submit" disabled>Email me a sign-in link</button>
+    </form>
+  </div>
 </section>
 <section id="admin-dashboard" hidden>
+
+<nav class="work-nav" aria-label="Staff sections">
+  <button type="button" data-view="inbox" aria-controls="inbox-view" aria-pressed="true">Enquiries &amp; orders</button>
+  <button type="button" data-view="money" aria-controls="money-view" aria-pressed="false">Expenses</button>
+  <button type="button" data-view="reports" aria-controls="reports-view" aria-pressed="false">Reports</button>
+  <button type="button" data-view="access" aria-controls="access-view" aria-pressed="false" hidden>Access</button>
+</nav>
+<div id="inbox-view" class="work-view">
 <p id="admin-mail-errors" class="admin-email-warning" role="status" hidden></p>
 <div id="admin-email-health" class="admin-email-warning" role="alert" hidden>
   <strong>Customer emails are not configured.</strong>
-  Automatic enquiry acknowledgments and approval/decline emails cannot be sent. Add <code>RESEND_API_KEY</code> under Supabase Edge Function Secrets, then resend failed notifications from the enquiry record. Orders and enquiries can still be saved.
+  Automatic enquiry acknowledgments and approval/decline emails cannot be sent. Contact the site owner for help. You can still save enquiries and orders.
 </div>
-<section class="admin-analytics" aria-labelledby="analytics-heading">
-<div class="admin-analytics-heading"><div><p class="eyebrow">Business performance</p><h2 id="analytics-heading">Progress &amp; pricing overview</h2><p class="admin-muted">Last six months of enquiries, orders and agreed charges.</p></div>
-<span class="admin-reporting-period">Rolling 6 months</span></div>
-<div id="admin-analytics-cards" class="admin-analytics-cards" aria-live="polite"></div>
-<div class="admin-analytics-panels"><section class="admin-analytics-panel"><h3>Monthly enquiry &amp; order activity</h3><div id="admin-activity-chart" class="admin-activity-chart" role="img" aria-label="Monthly enquiry and order activity"></div><div class="admin-chart-legend"><span>Enquiries</span><span>Approved orders</span></div></section>
-<section class="admin-analytics-panel"><h3>Enquiry pipeline</h3><div id="admin-pipeline" class="admin-pipeline"></div><h3>Preferred contact methods</h3><div id="admin-contact-breakdown" class="admin-contact-breakdown"></div></section></div>
-<p class="admin-analytics-disclaimer">Approved order value is the agreed price recorded when an order is created, not money received. Estimated enquiry value uses advertised menu prices and may exclude bespoke items, delivery and adjustments. Recorded payments and costs are tracked separately; agreed charges are not automatically revenue collected or profit.</p></section>
-<section class="admin-accounting-tools" aria-label="Accounting archive"><div><h2>Accounting records</h2><p class="admin-muted">Export current and archived orders for bookkeeping. Current and previously archived records remain private for tax and accounting purposes; automatic deletion is disabled.</p></div><div class="admin-tax-actions"><label for="admin-tax-year">UK tax year<select id="admin-tax-year" aria-label="Tax year"></select></label><button id="admin-tax-report" class="button button-primary" type="button">Download annual tax report</button><button id="admin-export-accounting" class="button button-outline" type="button">Export accounting CSV</button></div></section>
-<section id="admin-finance-panel" class="admin-finance-panel" aria-labelledby="finance-title">
-<div class="admin-analytics-heading"><div><p class="eyebrow">Bookkeeping</p><h2 id="finance-title">Receipts, refunds &amp; expenses</h2><p class="admin-muted">Record genuine payments against approved orders and capture costs with receipt references. Entries cannot be edited or deleted.</p></div><button id="admin-export-ledger" class="button button-outline" type="button">Export financial ledger CSV</button></div>
-<form id="admin-expense-form" class="admin-expense-form">
-<label>Expense date <input name="spentOn" type="date" required></label>
-<label>Category <select name="category" required><option value="ingredients">Ingredients</option><option value="packaging">Packaging</option><option value="delivery">Delivery</option><option value="equipment">Equipment</option><option value="marketing">Marketing</option><option value="utilities">Utilities</option><option value="other">Other</option></select></label>
-<label>Supplier <input name="supplier" type="text" maxlength="120" required></label>
-<label>Description <input name="description" type="text" maxlength="500" required></label>
-<label>Cost (£) <input name="amount" type="number" min="0.01" max="1000000" step="0.01" required></label>
-<label>Receipt / evidence reference <input name="reference" maxlength="120" placeholder="Optional receipt identifier"></label>
-<button type="submit" class="button button-primary">Record expense</button></form>
-<p class="admin-muted">Do not enter bank card numbers or sensitive payment credentials. Retain original invoices, receipts and bank evidence securely outside this dashboard.</p>
-</section>
-<section id="admin-owner-panel" class="admin-owner-panel" hidden aria-labelledby="admin-owner-title"><div class="admin-analytics-heading"><div><p class="eyebrow">Owner controls</p><h2 id="admin-owner-title">Security &amp; administration</h2><p class="admin-muted">Dean-only: manage administrator privileges and review the audit trail.</p></div><button id="admin-owner-refresh" class="button button-outline" type="button">Refresh security overview</button></div><div id="admin-user-list"></div><h3>Recent administrative changes</h3><div id="admin-audit-list"></div></section>
-<div class="admin-metrics" id="admin-metrics" aria-label="Current enquiry overview"></div>
-<div class="admin-list-card"><div class="admin-list-toolbar"><div><h2>Customer enquiries</h2><p class="admin-muted" id="admin-list-caption">Choose an enquiry to review its details and actions.</p></div><div class="admin-list-controls"><label for="admin-search" class="sr-only">Search enquiries</label><input id="admin-search" type="search" placeholder="Search name or reference" autocomplete="off"><label for="admin-filter" class="sr-only">Filter by status</label><select id="admin-filter"><option value="all">All statuses</option><option value="pending">Pending</option><option value="confirmed">Approved</option><option value="declined">Declined</option></select></div></div><div id="admin-owner-delete-tools" class="admin-owner-delete-tools" hidden>
+
+<div class="admin-list-card"><div class="admin-list-toolbar"><div><h2>Enquiries &amp; orders</h2><p class="admin-muted" id="admin-list-caption">Choose an enquiry to review its details and actions.</p></div><div class="admin-list-controls"><label for="admin-search" class="sr-only">Search enquiries</label><input id="admin-search" type="search" maxlength="100" placeholder="Search name or reference" autocomplete="off"></div></div>
+<div class="admin-metrics" id="admin-metrics" role="group" aria-label="Filter by status"></div>
+<div id="admin-owner-delete-tools" class="admin-owner-delete-tools" hidden>
   <label class="admin-owner-select-all"><input id="admin-select-page" type="checkbox"> Select all on this page</label>
   <span id="admin-selected-count" aria-live="polite">0 selected</span>
   <button id="admin-delete-selected" class="button button-outline admin-danger-button" type="button" disabled>Delete selected</button>
@@ -54,15 +67,50 @@
   <p class="admin-muted">Dean only. Deleted records disappear from the active Orders screen but are retained securely for recovery, accounting and audit. No customer emails are sent when records are deleted or restored.</p>
   <div id="admin-deleted-list" role="list"></div>
 </section>
-<div class="admin-list-head" aria-hidden="true"><span>Customer / reference</span><span>Requested</span><span>Contact</span><span>Estimate</span><span>Status</span><span></span></div><div id="admin-orders" class="admin-records"></div><p id="admin-empty" class="admin-empty" hidden>No enquiries match your search.</p></div>
+<div class="admin-list-head" aria-hidden="true"><span>Customer / reference</span><span>Date</span><span>Method</span><span>Price</span><span>Status</span><span></span></div><div id="admin-orders" class="admin-records"></div>
+<div id="admin-empty" class="admin-empty" hidden>
+  <p id="empty-message">No matching enquiries.</p>
+  <button id="reset-inbox" class="text-link" type="button">Show all enquiries</button>
+</div></div>
 <div id="admin-pagination" class="admin-pagination" hidden><button id="admin-prev-page" class="button button-outline" type="button">Previous</button><span id="admin-page-label"></span><button id="admin-next-page" class="button button-outline" type="button">Next</button></div>
+
+</div>
+<div id="money-view" class="work-view" hidden>
+<section id="admin-finance-panel" class="admin-finance-panel" aria-labelledby="finance-title">
+<div class="admin-analytics-heading"><div><p class="eyebrow">Bookkeeping</p><h2 id="finance-title">Record an expense</h2><p class="admin-muted">For payments or refunds, open the approved order and choose Payments. Expense entries are permanent.</p></div><button id="admin-export-ledger" class="button button-outline" type="button">Export financial ledger CSV</button></div>
+<form id="admin-expense-form" class="admin-expense-form">
+<label>Expense date <input name="spentOn" type="date" required></label>
+<label>Category <select name="category" required><option value="ingredients">Ingredients</option><option value="packaging">Packaging</option><option value="delivery">Delivery</option><option value="equipment">Equipment</option><option value="marketing">Marketing</option><option value="utilities">Utilities</option><option value="other">Other</option></select></label>
+<label>Supplier <input name="supplier" type="text" maxlength="120" required></label>
+<label>Description <input name="description" type="text" maxlength="500" required></label>
+<label>Cost (£) <input name="amount" type="number" min="0.01" max="1000000" step="0.01" required></label>
+<label>Receipt reference <input name="reference" maxlength="120" placeholder="Optional receipt identifier"></label>
+<button type="submit" class="button button-primary">Record expense</button></form>
+<p class="admin-muted">Do not enter bank card numbers or sensitive payment credentials. Retain original invoices, receipts and bank evidence securely outside this dashboard.</p>
 </section>
-<p id="admin-status" class="admin-live-status" role="status" aria-live="polite"></p></main>
+</div>
+<div id="reports-view" class="work-view" hidden>
+<section class="admin-analytics" aria-labelledby="analytics-heading">
+<div class="admin-analytics-heading"><div><p class="eyebrow">Business performance</p><h2 id="analytics-heading">Six-month overview</h2><p class="admin-muted">Enquiries, orders and agreed prices.</p></div>
+<span class="admin-reporting-period">Rolling 6 months</span></div>
+<div id="admin-analytics-cards" class="admin-analytics-cards" aria-live="polite"></div>
+<div class="admin-analytics-panels"><section class="admin-analytics-panel"><h3>Monthly enquiry &amp; order activity</h3><div id="admin-activity-chart" class="admin-activity-chart" role="img" aria-label="Monthly enquiry and order activity"></div><div class="admin-chart-legend"><span>Enquiries</span><span>Approved orders</span></div></section>
+<section class="admin-analytics-panel"><h3>Enquiry pipeline</h3><div id="admin-pipeline" class="admin-pipeline"></div><h3>Preferred contact methods</h3><div id="admin-contact-breakdown" class="admin-contact-breakdown"></div></section></div>
+<p class="admin-analytics-disclaimer">Approved order value is the agreed price recorded when an order is created, not money received. Estimated enquiry value uses advertised menu prices and may exclude bespoke items, delivery and adjustments. Recorded payments and costs are tracked separately; agreed charges are not automatically revenue collected or profit.</p></section>
+<section class="admin-accounting-tools" aria-label="Accounting archive"><div><h2>Downloads</h2><p class="admin-muted">Export active and archived orders for your records.</p></div><div class="admin-tax-actions"><label for="admin-tax-year">UK tax year<select id="admin-tax-year" aria-label="Tax year"></select></label><button id="admin-tax-report" class="button button-primary" type="button">Download annual tax report</button><button id="admin-export-accounting" class="button button-outline" type="button">Export accounting CSV</button></div></section>
+</div>
+<div id="access-view" class="work-view" hidden>
+<section id="admin-owner-panel" class="admin-owner-panel" hidden aria-labelledby="admin-owner-title"><div class="admin-analytics-heading"><div><p class="eyebrow">Owner controls</p><h2 id="admin-owner-title">Security &amp; administration</h2><p class="admin-muted">Dean-only: manage administrator privileges and review the audit trail.</p></div><button id="admin-owner-refresh" class="button button-outline" type="button">Refresh security overview</button></div><div id="admin-user-list"></div><h3>Recent administrative changes</h3><div id="admin-audit-list"></div></section>
+</div>
+<p class="admin-session-indicator">For your security, you’ll be signed out after 30 minutes of inactivity.</p>
+</section>
+</main>
 <dialog id="admin-record-dialog" class="admin-record-dialog" aria-labelledby="admin-record-dialog-title">
   <div class="admin-dialog-header">
-    <div><p class="eyebrow">Enquiry / Order details</p><h2 id="admin-record-dialog-title"></h2></div>
+    <div><p class="eyebrow">Customer details</p><h2 id="admin-record-dialog-title"></h2></div>
     <button id="admin-record-dialog-close" class="admin-dialog-close" type="button" aria-label="Close order details">✕ <span>Close</span></button>
   </div>
+  <p id="dialog-status" role="status" aria-live="polite"></p>
   <div id="admin-record-dialog-content" class="admin-dialog-content"></div>
 </dialog>
 </body></html>
