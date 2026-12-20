@@ -109,3 +109,6 @@ jobs:
         run: python tests/hosted_negative.py
       - name: Verify deployed website and admin entry points
         run: python tests/live_pages.py
+      - name: Verify the published home, admin and application files match main
+        if: github.event_name == 'push'
+        run: python tests/release_assets.py

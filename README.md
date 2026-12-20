@@ -1,12 +1,14 @@
 # Cakes by Sharn
 
-A responsive bakery website and private order-management system, hosted on GitHub Pages with Supabase authentication, PostgreSQL and Edge Functions.
+A responsive bakery website and private order-management system, using GitHub, Supabase Auth, PostgreSQL, Edge Functions and Resend.
 
-## Current architecture (November 2026)
+[Import this repository into Cloudflare Pages](docs/cloudflare.md) · [Email checks, backup and recovery](docs/operations.md)
+
+## Current architecture (December 2026)
 
 - **Public site:** `index.html`, `app.js`, `catalog.js`, `styles.css`. Customers browse the menu, build a basket and submit an **enquiry** (not a confirmed order).
 - **Admin portal:** `admin.html`, `admin.js`. Authorized staff review enquiries, agree orders with customers, record replies, payments and expenses, and view reports.
-- **Backend:** `submit-enquiry` is public and validates submissions, checks rate limits and stores enquiries using server credentials. `manage-enquiries` requires a confirmed-email Supabase password session and active admin membership (no mandatory 2FA).
+- **Backend:** `submit-enquiry` is public and validates submissions, checks rate limits and stores enquiries using server credentials. `manage-enquiries` requires a verified Supabase session and active admin membership (no mandatory 2FA).
 - **Database:** `public` contains enquiries, orders, administrator membership and maintenance records. `accounting` contains payments, expenses and archive entries. `audit` contains administrator activity.
 - **Financial records:** This is a bookkeeping aid, not a payment processor or tax filing system. Customer communication and payments are handled outside the website.
 
@@ -25,7 +27,7 @@ Open `http://localhost:8000/`. Supabase connectivity requires the configured pro
 ## Source of truth
 
 - **Menu and UI pricing:** `catalog.js`; backend must be updated together in `supabase/functions/submit-enquiry/index.ts`. Positional product IDs (`group:index`) must not be reordered independently. `node tests/catalog-parity.cjs` detects mismatches.
-- **Database schema:** **`supabase/migrations/`**, recovered verbatim from the linked Supabase project's 20 existing migrations. The root `supabase/schema.sql` is a **legacy snapshot**, not an upgrade script.
+- **Database schema:** **`supabase/migrations/`**, aligned with the linked project. The root `supabase/schema.sql` is a **legacy snapshot**, not an upgrade script.
 - **Edge functions:** `supabase/functions/`, with common helpers in `_shared/`.
 - **Config:** `order-config.js` is public and must contain no secrets.
 - **Supabase auth / user roles:** The database validates the signed-in admin identity, confirmed email and active membership; owner-only actions require the `owner` role. Dean (`owner`) and Sharn (`operator`) both have active, verified, password-enabled Supabase Auth accounts. Both can use email/password or a one-time email magic link. Magic links use `signInWithOtp({ options: { shouldCreateUser: false, emailRedirectTo: 'https://www.cakesbysharn.co.uk/admin.html' } })` to prevent self-registration. Supabase Auth must allow this redirect URL under Authentication → URL Configuration; the Email provider and magic-link email template must be enabled and an SMTP sender configured for reliable delivery. The former MFA gate was removed at the owner's request; use strong unique passwords and protect email inboxes.
@@ -33,6 +35,8 @@ Open `http://localhost:8000/`. Supabase connectivity requires the configured pro
 ## Checks
 
 ```bash
+node scripts/build-pages.mjs
+node --test tests/handlers.test.mjs  # Node 24
 node --check catalog.js
 node --check app.js
 node --check admin.js
@@ -44,7 +48,7 @@ python tests/smoke.py
 python tests/admin_email_draft.py
 ```
 
-GitHub Actions runs the static checks and browser tests on pushes and pull requests. A hosted API test exists in `tests/live_submission.py`; it creates synthetic records, so the workflow runs it **only** on explicit opt-in commits marked `[live-enquiry-test]`. Clean up those records afterwards.
+GitHub Actions checks changes on pull requests and main. Customer submissions and decisions use synthetic data in the test suite. Production monitoring only loads public pages and checks browser preflights.
 
 ## Deployment and release process
 
