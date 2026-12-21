@@ -55,7 +55,7 @@ FAKE_LIST = {
         "agreed_date": "2026-12-20",
         "agreed_time": "3-4PM",
         "fulfilment": "collection",
-        "notes": "",
+        "notes": "Private kitchen instructions",
         "customer_notified_at": None,
         "contact_method": "email",
     }],
@@ -150,7 +150,7 @@ def test():
                     errors = []
                     page.on("pageerror", lambda error: errors.append(str(error)))
                     page.goto(url, wait_until="load")
-                    page.wait_for_timeout(1000)
+                    page.locator(".admin-record-summary").first.wait_for(timeout=15000)
                     assert page.locator(".admin-record-summary").count() > 0, {
                         "page_errors": errors,
                         "status": page.locator("#admin-status").inner_text(),
@@ -178,17 +178,44 @@ def test():
                     assert "Order reference: CBS-ORD-1234567890\r\nEnquiry reference:" in body
                     assert "Items:\r\n- 1 × Iced lemon loaf\r\n- 1 × Afternoon tea for 2" in body
                     assert "Total: £21.50\r\nCollection: 2026-12-20 — 3-4PM" in body
-                    assert "Notes:" not in body, (engine, "empty notes displayed", body)
+                    assert "Notes:" not in body and "Private kitchen instructions" not in body, (engine, "internal notes in customer draft", body)
                     assert page.locator(".admin-price-table tbody tr").count() == 2
                     assert "£5.00" in page.locator(".admin-price-table tbody tr").nth(0).inner_text()
                     assert "£16.00" in page.locator(".admin-price-table tbody tr").nth(1).inner_text()
                     assert "£21.00" in page.locator(".admin-estimate-title").inner_text()
                     assert "£21.50" in page.locator(".admin-order-section").inner_text()
+                    assert page.locator("#admin-record-dialog .record-overview").is_visible()
+                    page.locator("#admin-record-dialog [data-task='payments']").click()
+                    assert page.locator("#admin-record-dialog .admin-order-payment-form").is_visible()
+                    assert page.locator("#admin-record-dialog .record-overview").is_hidden()
+                    # Exercise payment and fulfilment against the intercepted API only.
+                    page.on("dialog", lambda dialog: dialog.accept())
+                    payment = page.locator("#admin-record-dialog .admin-order-payment-form")
+                    payment.locator("input[type=number]").fill("11.50")
+                    with page.expect_request(lambda req: req.url.endswith("/functions/v1/manage-enquiries") and
+                                             json.loads(req.post_data or "{}").get("action")=="record-payment") as payment_request:
+                        payment.get_by_role("button",name="Record payment").click()
+                    payload = json.loads(payment_request.value.post_data)
+                    assert payload["amountPence"] == 1150 and payload["eventType"] == "receipt"
+                    assert payload["id"] == FAKE_LIST["orders"][0]["id"]
+                    page.locator("#dialog-status").filter(has_text="Payment of £11.50 recorded.").wait_for()
+                    payment.locator("select").first.select_option("refund")
+                    assert payment.get_by_role("button",name="Record refund").is_visible()
+                    page.locator("#admin-record-dialog [data-task='review']").click()
+                    with page.expect_request(lambda req: req.url.endswith("/functions/v1/manage-enquiries") and
+                                             json.loads(req.post_data or "{}").get("action")=="set-order-status") as completion:
+                        page.get_by_role("button",name="Mark completed").click()
+                    assert json.loads(completion.value.post_data)["orderStatus"] == "completed"
+                    page.locator("#admin-record-dialog").wait_for(state="hidden")
+                    assert page.locator("#reports-view").is_hidden()
+                    assert page.locator("#money-view").is_hidden()
+                    assert page.locator("[data-view='access']").is_hidden()
+                    page.locator("[data-view='reports']").click()
+                    page.locator(".admin-analytics-stat").first.wait_for()
                     assert page.locator(".admin-analytics-stat").count() == 8
                     assert "£42.50" in page.locator("#admin-analytics-cards").inner_text()
                     assert page.locator(".admin-chart-month").count() == 6
                     assert page.locator("#admin-period").count() == 0
-                    page.locator("#admin-record-dialog-close").click()
                     with page.expect_download() as download_info:
                         page.locator("#admin-export-accounting").click()
                     download = download_info.value
@@ -209,6 +236,8 @@ def test():
                     assert "Recorded cash activity" in tax_html
                     assert "£10.00" in tax_html and "£2.00" in tax_html
                     assert "Test &lt;Customer&gt;" in tax_html
+                    page.locator("[data-view='money']").click()
+                    assert page.locator("#admin-expense-form").is_visible()
                     with page.expect_download() as finance_download_info:
                         page.locator("#admin-export-ledger").click()
                     finance_download = finance_download_info.value
@@ -216,6 +245,7 @@ def test():
                         ledger_csv = financial_file.read()
                     assert "BANK123" in ledger_csv and "INV123" in ledger_csv
                     assert "10.00" in ledger_csv and "-2.00" in ledger_csv
+                    page.locator("[data-view='inbox']").click()
                     assert page.locator(".admin-record").count() == 1
                     assert page.locator(".admin-state-confirmed").inner_text() == "Approved"
 
@@ -226,11 +256,39 @@ def test():
                     pending["enquiries"][0]["items"].append({
                         "name":"Personalised cupcakes", "quantity":1, "priceType":"quote", "estimatedUnitPence":None})
                     pending["orders"] = []
+                    pending["enquiries"][0]["created_at"]=(date.today()+timedelta(days=19)).isoformat()+"T10:00:00Z"
+                    pending["enquiries"][0]["customer_mobile"]="+447700900123"
+                    pending["enquiries"][0]["fulfilment"]="delivery"
+                    pending["enquiries"][0]["delivery_address"]="Test address, Test postcode"
                     pending["counts"] = {"pending": 1, "confirmed": 0, "declined": 0}
                     fixture["list"] = pending
                     page.locator("#admin-refresh").click()
                     page.locator(".admin-state-pending").wait_for(state="visible")
+                    assert page.locator(".admin-record-summary .short-flag").is_visible()
+                    with page.expect_request(lambda req: req.url.endswith("/functions/v1/manage-enquiries") and
+                                             json.loads(req.post_data or "{}").get("status") == "pending"):
+                        page.locator("[data-status='pending']").click()
+                    page.locator("[data-status='pending'][aria-pressed=true]").wait_for()
+                    assert page.locator("[data-status='all'] strong").inner_text() == "1"
+                    for width in (320, 390, 768, 1280):
+                        page.set_viewport_size({"width":width, "height":850})
+                        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 2"), width
+                        page.locator(".admin-record-summary").click()
+                        dialog = page.locator("#admin-record-dialog")
+                        assert dialog.locator(".record-overview").is_visible()
+                        assert dialog.locator("a[href^='tel:']").count() == 1
+                        assert dialog.locator(".admin-decision-form").is_hidden()
+                        for task in ("reply","emails","approve","decline","review"):
+                            dialog.locator(f"[data-task='{task}']").click()
+                            assert dialog.locator(".admin-dialog-content").evaluate(
+                                "n => n.scrollWidth <= n.clientWidth + 2"), (width, task)
+                        page.locator("#admin-record-dialog-close").click()
                     page.locator(".admin-record-summary").click()
+                    dialog.locator("[data-task='reply']").click()
+                    dialog.get_by_text("Check timing",exact=True).click()
+                    assert "delivery" in dialog.locator(".admin-reply-form textarea").input_value()
+                    dialog.locator(".admin-reply-form textarea").fill("")
+                    dialog.locator("[data-task='approve']").click()
                     form = page.locator("#admin-record-dialog .admin-decision-form")
                     price = form.locator("input[type=number]")
                     assert price.input_value() == "", "mixed quotes must not default to a partial subtotal"
@@ -243,14 +301,24 @@ def test():
                     assert not checkboxes.nth(1).is_checked()
                     assert "agreed all order details" in form.inner_text()
                     form.locator("input[type=text]").first.fill("3-4PM")
+                    form.locator("input[type=text]").last.fill("Private instructions, never send")
+                    form.get_by_role("button",name="Draft a quote").click()
+                    quote = dialog.locator(".admin-reply-form textarea").input_value()
+                    assert "£32.50" in quote and "3-4PM" in quote and "Delivery" in quote
+                    assert "Private instructions" not in quote and "Test address" not in quote
+                    assert "Personalised cupcakes" in quote
+                    dialog.locator("[data-task='approve']").click()
                     assert not form.evaluate("(form) => form.checkValidity()"), "unchecked agreement should block approval"
-                    page.on("dialog", lambda dialog: dialog.accept())
                     page.get_by_role("button", name="Approve & create order").click()
                     assert not checkboxes.nth(0).is_checked()
                     checkboxes.nth(0).check()
                     assert not form.evaluate("(form) => form.checkValidity()"), "customer contact confirmation required"
                     checkboxes.nth(1).check()
                     assert form.evaluate("(form) => form.checkValidity()"), "confirmed agreement and contact should allow approval"
+                    price.fill("42.50")
+                    assert not checkboxes.nth(1).is_checked(), "a changed quote must be agreed again"
+                    price.fill("32.50")
+                    checkboxes.nth(1).check()
                     with page.expect_request(lambda req: req.url.endswith("/functions/v1/manage-enquiries") and
                                              json.loads(req.post_data or "{}").get("action") == "confirm") as approved_request:
                         page.get_by_role("button", name="Approve & create order").click()
@@ -261,7 +329,9 @@ def test():
                     page.locator(".admin-state-pending").wait_for(state="visible")
                     page.locator(".admin-record-summary").click()
                     assert not page.locator("#admin-record-dialog .admin-decision-form input[type=checkbox]").nth(0).is_checked()
-                    page.locator("#admin-record-dialog .admin-decision-form input[type=text]").last.fill("Unfortunately we cannot fulfil this date.")
+                    page.locator("#admin-record-dialog [data-task='decline']").click()
+                    assert page.locator("#admin-record-dialog .admin-decision-form").is_hidden()
+                    page.locator("#admin-record-dialog .decline-form input[type=text]").fill("Unfortunately we cannot fulfil this date.")
                     with page.expect_request(lambda req: req.url.endswith("/functions/v1/manage-enquiries") and
                                              json.loads(req.post_data or "{}").get("action") == "decline") as declined_request:
                         page.get_by_role("button", name="Decline enquiry").click()
@@ -278,7 +348,7 @@ def test():
                     assert "Test Customer" not in page.locator("body").text_content()
                     assert not errors, (engine, errors)
                     page.close()
-                    print(f"PASS {engine}: admin order email uses proper line breaks")
+                    print(f"PASS {engine}: admin drafts, workflow, pricing, payment, fulfilment and session cleanup")
                 finally:
                     browser.close()
     finally:

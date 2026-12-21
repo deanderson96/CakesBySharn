@@ -66,7 +66,7 @@ def test():
                         expect(page.locator("#admin-dashboard")).to_be_hidden()
                         assert page.locator("#admin-mfa").count()==0
                         expect(page.locator("#admin-magic-link")).to_be_visible()
-                        page.locator("#admin-magic-email").fill("owner@example.invalid")
+                        page.locator("#admin-email").fill("owner@example.invalid")
                         page.get_by_role("button",name="Email me a sign-in link").click()
                         expect(page.locator("#admin-status")).to_contain_text("one-time sign-in link")
                         expect(page.locator("#admin-dashboard")).to_be_hidden()
