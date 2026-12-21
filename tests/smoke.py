@@ -25,8 +25,8 @@ def run():
                     {"channel": "chrome"} if engine == "chromium" and os.environ.get("CAKES_USE_SYSTEM_CHROME") == "1" else {}
                 ))
                 try:
-                    for width, height in ((320, 700), (390, 844), (430, 932), (1280, 900)):
-                        page = browser.new_page(viewport={"width": width, "height": height})
+                    for width, height in ((320, 700), (390, 844), (430, 932), (768, 1024), (820, 1180), (1280, 900)):
+                        page = browser.new_page(viewport={"width": width, "height": height}, locale="en-GB")
                         page.add_init_script("""
                             Object.defineProperty(navigator, 'clipboard', {
                                 configurable: true,
@@ -67,9 +67,6 @@ def run():
                         assert page.locator("#menu-groups [data-add]").count() == 19
                         assert page.locator("#basket-trigger").is_hidden()
                         assert "Dumbarton" in page.locator(".service-strip").inner_text()
-                        from layout_review import review
-                        page.evaluate("document.querySelector('#menu').scrollIntoView()")
-                        review(page, "menu", width)
                         page.locator('[data-filter="cupcakes"]').click()
                         assert page.locator("#menu-groups [data-add]").count() == 4
                         assert "7-inch" not in page.locator("#menu-groups").inner_text()
@@ -77,7 +74,6 @@ def run():
                         assert "7-inch" in page.locator("#menu-groups").inner_text()
                         page.locator("#menu-groups [data-cake]").click()
                         assert "#enquiry" in page.url
-                        review(page, "enquiry", width)
                         page.locator(".hero [data-cake]").click()
                         assert page.locator("#basket-count").text_content() == "1"
                         assert "£45.00" in page.locator("#basket-total").inner_text()
@@ -148,6 +144,7 @@ def run():
                         assert not errors, errors
                         page.locator("#preferred-date").fill((date.today() + timedelta(days=15)).isoformat())
                         assert "less than" not in page.locator("#date-guidance").inner_text()
+                        assert (date.today()+timedelta(days=15)).strftime("%B") in page.locator("#date-guidance").inner_text()
                         page.locator("#customer-name").fill("Test customer")
                         page.locator("#customer-email").fill("test@example.invalid")
                         page.locator("#customer-mobile").fill("07700 900123")

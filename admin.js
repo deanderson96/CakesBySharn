@@ -588,7 +588,11 @@
       if (!message) { replyText.reportValidity(); return; }
       if (!window.confirm('Have you already sent this reply via ' + contactLabel(method) + '?')) return;
       recordReply.disabled = true;
-      try { await api({action:'log-reply', id:enquiry.id, message}); await refresh(); }
+      try {
+        await api({action:'log-reply', id:enquiry.id, message});
+        await refresh();
+        if (!dashboard.hidden && !status.textContent) status.textContent='Reply recorded for ' + enquiry.reference + '.';
+      }
       catch(error) { status.textContent = error.message; recordReply.disabled = false; }
     });
     replyActions.append(draft, copy, recordReply);
@@ -661,7 +665,11 @@
         complete.addEventListener('click',async()=>{
           if(!window.confirm('Mark this approved order as completed?'))return;
           complete.disabled=true;
-          try{await api({action:'set-order-status',id:order.id,orderStatus:'completed'});await refresh();}
+          try{
+            await api({action:'set-order-status',id:order.id,orderStatus:'completed'});
+            await refresh();
+            if (!dashboard.hidden && !status.textContent) status.textContent=order.order_reference + ' marked complete.';
+          }
           catch(error){status.textContent=error.message;complete.disabled=false;}
         });
         const cancel=el('button','button button-outline','Cancel order');
@@ -713,22 +721,28 @@
       paymentMethodLabel.append(paymentMethod);
       const [referenceWrap,reference]=field('Payment reference','text',false);
       reference.maxLength=120;
-      const record=el('button','button button-outline','Record financial entry');
+      const record=el('button','button button-primary','Record payment');
       record.type='submit';
+      paymentType.addEventListener('change',()=>{
+        record.textContent=paymentType.value==='refund'?'Record refund':'Record payment';
+      });
       paymentForm.append(paymentTypeLabel,paidDateWrap,amountWrap,paymentMethodLabel,referenceWrap,record);
       paymentForm.addEventListener('submit',async event=>{
         event.preventDefault();
-        if(!paymentForm.reportValidity())return;
-        if(!window.confirm('Record this actual payment or refund permanently? Check your bank or receipt evidence first.'))return;
+        if(record.disabled||!paymentForm.reportValidity())return;
+        const kind = paymentType.value==='refund' ? 'refund' : 'payment';
+        const amountPence = Math.round(Number(amount.value)*100);
+        if(!window.confirm('Record a ' + money(amountPence) + ' ' + kind + ' for ' + order.order_reference +
+          '? Only record money already received or returned. This entry is permanent.')) return;
         record.disabled=true;
         try{
           await api({action:'record-payment',id:order.id,eventType:paymentType.value,
-            amountPence:Math.round(Number(amount.value)*100),date:paidDate.value,
+            amountPence,date:paidDate.value,
             method:paymentMethod.value,reference:reference.value.trim()});
           amount.value='';reference.value='';
           await loadPaymentSummary();
-          status.textContent='Financial entry recorded and audit-logged.';
-        }catch(error){status.textContent='Financial entry not recorded: '+error.message;}
+          status.textContent=(kind==='refund'?'Refund':'Payment') + ' of ' + money(amountPence) + ' recorded.';
+        }catch(error){status.textContent='Could not confirm this entry. Check the ledger before retrying. ' + error.message;}
         finally{record.disabled=false;}
       });
       ledgerBox.append(paymentForm);
@@ -859,7 +873,7 @@
             window.alert('Decision saved. Check the email in Resend before attempting another send.');
           } else if (!result.notification || !result.notification.sent) {
             window.alert('Decision saved, but the customer email was not sent. Open the email status on the enquiry to check it before retrying.');
-          } else if (!dashboard.hidden) {
+          } else if (!dashboard.hidden && !status.textContent) {
             status.textContent = (action==='confirm' ? 'Order approved' : 'Enquiry declined') + ' · ' + enquiry.reference + ' · Customer email accepted for sending.';
           }
         } catch(error) { status.textContent=error.message; approve.disabled=decline.disabled=false; }
@@ -1157,6 +1171,8 @@
   async function refresh() {
     if (dashboard.hidden) return;
     const requestVersion = ++refreshVersion;
+    orders.inert=true;
+    orders.setAttribute('aria-busy','true');
     status.textContent='Loading enquiries…';
     try {
       const term=search.value.trim();
@@ -1200,6 +1216,11 @@
     } catch(error) {
       if (requestVersion===refreshVersion && !dashboard.hidden) {
         status.textContent = 'Could not refresh enquiries. ' + error.message;
+      }
+    } finally {
+      if (requestVersion === refreshVersion) {
+        orders.inert=false;
+        orders.removeAttribute('aria-busy');
       }
     }
   }
@@ -1308,6 +1329,8 @@
     closeRecord();
     currentRecordPanel = currentRecordOwner = lastRecordTrigger = null;
     recordDialogTitle.textContent = '';
+    orders.inert=false;
+    orders.removeAttribute('aria-busy');
     dashboard.hidden = sessionActions.hidden = ownerPanel.hidden = deleteTools.hidden = deletedPanel.hidden = true;
     login.hidden = magicLink.hidden = false;
     records = []; orderMap.clear(); selectedForDeletion.clear(); businessStatistics = null;

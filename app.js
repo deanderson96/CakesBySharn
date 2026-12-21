@@ -43,9 +43,11 @@ function setMinimumDate() {
   const early = dateField.value && dateField.value >= dateField.min &&
     dateField.value < leadDate.toISOString().slice(0,10);
   dateGuidance.classList.toggle('short-notice', Boolean(early));
+  const date = dateField.valueAsDate;
+  const chosen = date ? date.toLocaleDateString('en-GB',{timeZone:'UTC',weekday:'long',day:'numeric',month:'long',year:'numeric'}) : '';
   dateGuidance.textContent = early
-    ? 'This is less than two weeks away. You can still ask and Sharn will check availability.'
-    : 'Please allow two weeks’ notice.';
+    ? chosen + ' is less than two weeks away. Sharn will check availability.'
+    : chosen || 'Please allow two weeks’ notice.';
 }
 function clearEnquiryError() {
   enquiryError.hidden = true;
@@ -184,8 +186,8 @@ function renderBasket() {
     return `<div class="basket-line">
       <div class="basket-line-info">
         <div class="basket-line-title">${item.name}</div>
-        <div class="basket-line-price">${priceText(item)}${item.priceType === 'quote' ? '' : ' each'}</div>
-        <div class="basket-line-estimate">${linePrice} ${item.priceType === 'quote' ? '' : 'for ' + qty}</div>
+        ${qty > 1 && item.priceType !== 'quote' ? `<div class="basket-line-price">${priceText(item)} each</div>` : ''}
+        <div class="basket-line-estimate">${linePrice}</div>
       </div>
       <div class="quantity-controls">
         <button type="button" data-quantity="${key}" data-delta="-1" aria-label="Remove one ${item.name}">−</button>
@@ -222,7 +224,7 @@ function addItem(key) {
     return;
   }
   cart[key] = (cart[key] || 0) + 1;
-  if (notesField.getAttribute("aria-invalid")) clearEnquiryError();
+  if (notesField.getAttribute('aria-invalid')) clearEnquiryError();
   renderBasket();
   showToast(`${ITEM_LOOKUP.get(key).name} added to your enquiry`);
 }
@@ -274,10 +276,6 @@ document.querySelector('#clear-enquiry').addEventListener('click', () => {
     !window.confirm('Clear all selections and your details?')) return;
   clearEnquiry();
   document.querySelector('#enquiry-title').focus();
-});
-form.addEventListener('submit', event => {
-  event.preventDefault();
-  if (onlineEnabled) document.querySelector('#submit-online-enquiry').click();
 });
 document.querySelector('#year').textContent = new Date().getFullYear();
 
@@ -350,7 +348,8 @@ if (onlineEnabled) {
   document.querySelector('#online-enquiry-panel').hidden = false;
   document.querySelector('#enquiry-fallback').hidden = true;
 }
-document.querySelector('#submit-online-enquiry').addEventListener('click', async () => {
+form.addEventListener('submit', async event => {
+  event.preventDefault();
   if (!onlineEnabled || received || submitting || !validateEnquiry()) return;
   const name = document.querySelector('#customer-name').value.trim();
   const email = emailField.value.trim();
@@ -411,7 +410,7 @@ document.querySelector('#submit-online-enquiry').addEventListener('click', async
     heading.className = 'enquiry-result__heading';
     heading.textContent = '✓ Your enquiry has been received';
     const description = document.createElement('span');
-    description.textContent = 'Thank you, ' + name + '. We have received your request and will review availability, pricing and the next steps.';
+    description.textContent = 'Thank you, ' + name + '. Sharn will check your date and get in touch to agree the details.';
     const referenceLabel = document.createElement('span');
     referenceLabel.className = 'enquiry-result__reference-label';
     referenceLabel.textContent = 'Your enquiry reference';
@@ -421,10 +420,10 @@ document.querySelector('#submit-online-enquiry').addEventListener('click', async
     const emailMessage = document.createElement('span');
     emailMessage.textContent = emailConfirmed
       ? 'An acknowledgment email has been sent to ' + email + '. Check your junk folder if you cannot find it.'
-      : 'Your enquiry was saved, but we could not confirm delivery of the acknowledgment email. Please keep your reference; we will contact you using the details provided.';
+      : 'We could not confirm email delivery. Keep this reference. Sharn will contact you using the details provided.';
     const disclaimer = document.createElement('span');
     disclaimer.className = 'enquiry-result__notice';
-    disclaimer.textContent = 'This is an enquiry, not a confirmed order. We will confirm the details with you before approving it.';
+    disclaimer.textContent = 'This is an enquiry, not a confirmed order.';
     status.className = 'enquiry-result enquiry-result--success';
     status.replaceChildren(heading,description,referenceLabel,reference,emailMessage,disclaimer);
     status.focus({preventScroll:true});
