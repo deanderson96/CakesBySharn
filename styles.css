@@ -741,3 +741,14 @@ input[aria-invalid="true"] { border-color:#ad4343!important; outline-color:#ad43
   .admin-page .admin-dialog-close span{display:none}
   .admin-page .admin-dialog-close{padding:10px 14px;min-height:44px}
 }
+.admin-record-date .due-date{display:block;color:#884014}
+.admin-record-panel .admin-detail-section .admin-detail-field{margin-bottom:16px}
+.admin-page .admin-price-table :is(th,td):nth-child(2){white-space:nowrap;min-width:36px}
+.admin-record-panel .admin-price-table-wrap{margin-top:10px}
+.admin-decision-form>button{justify-self:start;grid-column:1/-1}
+@media(max-width:620px) {
+  .task-nav{display:grid;grid-template-columns:repeat(6,minmax(0,1fr))}
+  .task-nav button{grid-column:span 2;padding:8px 3px;font-size:14px}
+  .task-nav [data-task="approve"],.task-nav [data-task="decline"],.task-nav[data-count="4"] button{grid-column:span 3}
+  .work-nav button{padding-inline:8px}
+}

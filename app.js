@@ -222,6 +222,7 @@ function addItem(key) {
     return;
   }
   cart[key] = (cart[key] || 0) + 1;
+  if (notesField.getAttribute("aria-invalid")) clearEnquiryError();
   renderBasket();
   showToast(`${ITEM_LOOKUP.get(key).name} added to your enquiry`);
 }
@@ -309,8 +310,12 @@ document.addEventListener('click', event => {
     clearEnquiry();
   }
   if (add) addItem(add.dataset.add);
-  if (cake && !cart[cakeKey]) addItem(cakeKey);
+  if (cake && !cart[cakeKey]) {
+    cart[cakeKey] = 1;
+    renderBasket();
+  }
   if (cake || custom) {
+    if (cake && notesField.getAttribute('aria-invalid')) clearEnquiryError();
     if (custom) notesField.placeholder = 'Describe the bake, servings, flavours and design you have in mind…';
     document.querySelector('#enquiry-title').focus({preventScroll:true});
   }
@@ -346,7 +351,7 @@ if (onlineEnabled) {
   document.querySelector('#enquiry-fallback').hidden = true;
 }
 document.querySelector('#submit-online-enquiry').addEventListener('click', async () => {
-  if (!onlineEnabled || submitting || !validateEnquiry()) return;
+  if (!onlineEnabled || received || submitting || !validateEnquiry()) return;
   const name = document.querySelector('#customer-name').value.trim();
   const email = emailField.value.trim();
   const mobile = normalizedUkMobile(mobileField.value.trim());

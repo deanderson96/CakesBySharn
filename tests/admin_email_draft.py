@@ -247,28 +247,31 @@ def test():
                     page.locator("#admin-refresh").click()
                     page.locator(".admin-state-pending").wait_for(state="visible")
                     assert page.locator(".admin-record-summary .short-flag").is_visible()
+                    with page.expect_request(lambda req: req.url.endswith("/functions/v1/manage-enquiries") and
+                                             json.loads(req.post_data or "{}").get("status") == "pending"):
+                        page.locator("[data-status='pending']").click()
+                    page.locator("[data-status='pending'][aria-pressed=true]").wait_for()
+                    assert page.locator("[data-status='all'] strong").inner_text() == "1"
                     from layout_review import review
                     for width in (320, 390, 768, 1280):
                         page.set_viewport_size({"width":width, "height":850})
                         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 2"), width
-                        review(page,"inbox",width)
                         page.locator(".admin-record-summary").click()
                         dialog = page.locator("#admin-record-dialog")
                         assert dialog.locator(".record-overview").is_visible()
                         assert dialog.locator("a[href^='tel:']").count() == 1
                         assert dialog.locator(".admin-decision-form").is_hidden()
-                        review(page,"detail",width)
+                        if width == 390: review(page,"detail",width)
                         for task in ("reply","emails","approve","decline","review"):
                             dialog.locator(f"[data-task='{task}']").click()
                             assert dialog.locator(".admin-dialog-content").evaluate(
                                 "n => n.scrollWidth <= n.clientWidth + 2"), (width, task)
-                            if task == "approve":
-                                review(page,"approve",width)
                         page.locator("#admin-record-dialog-close").click()
                     page.locator(".admin-record-summary").click()
                     dialog.locator("[data-task='reply']").click()
                     dialog.get_by_text("Check timing",exact=True).click()
                     assert "delivery" in dialog.locator(".admin-reply-form textarea").input_value()
+                    dialog.locator(".admin-reply-form textarea").fill("")
                     dialog.locator("[data-task='approve']").click()
                     form = page.locator("#admin-record-dialog .admin-decision-form")
                     price = form.locator("input[type=number]")
@@ -282,6 +285,13 @@ def test():
                     assert not checkboxes.nth(1).is_checked()
                     assert "agreed all order details" in form.inner_text()
                     form.locator("input[type=text]").first.fill("3-4PM")
+                    form.locator("input[type=text]").last.fill("Private instructions, never send")
+                    form.get_by_role("button",name="Draft a quote").click()
+                    quote = dialog.locator(".admin-reply-form textarea").input_value()
+                    assert "£32.50" in quote and "3-4PM" in quote and "Delivery" in quote
+                    assert "Private instructions" not in quote and "Test address" not in quote
+                    assert "Personalised cupcakes" in quote
+                    dialog.locator("[data-task='approve']").click()
                     assert not form.evaluate("(form) => form.checkValidity()"), "unchecked agreement should block approval"
                     page.on("dialog", lambda dialog: dialog.accept())
                     page.get_by_role("button", name="Approve & create order").click()
@@ -290,6 +300,10 @@ def test():
                     assert not form.evaluate("(form) => form.checkValidity()"), "customer contact confirmation required"
                     checkboxes.nth(1).check()
                     assert form.evaluate("(form) => form.checkValidity()"), "confirmed agreement and contact should allow approval"
+                    price.fill("42.50")
+                    assert not checkboxes.nth(1).is_checked(), "a changed quote must be agreed again"
+                    price.fill("32.50")
+                    checkboxes.nth(1).check()
                     with page.expect_request(lambda req: req.url.endswith("/functions/v1/manage-enquiries") and
                                              json.loads(req.post_data or "{}").get("action") == "confirm") as approved_request:
                         page.get_by_role("button", name="Approve & create order").click()

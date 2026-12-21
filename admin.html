@@ -14,7 +14,7 @@
         </svg>
         <span class="brand-text">Cakes by <strong>Sharn</strong></span>
       </a>
-  <span class="admin-private-label"><span class="admin-private-dot" aria-hidden="true"></span> Staff only</span>
+  <span class="admin-private-label"><span class="admin-private-dot" aria-hidden="true"></span> <span id="account-label">Staff only</span></span>
   <div id="admin-session-actions" hidden>
     <button id="admin-refresh" class="button button-outline" type="button">Refresh</button>
     <button id="admin-signout" class="button button-outline" type="button">Sign out</button>
@@ -42,7 +42,7 @@
 <section id="admin-dashboard" hidden>
 
 <nav class="work-nav" aria-label="Staff sections">
-  <button type="button" data-view="inbox" aria-controls="inbox-view" aria-pressed="true">Enquiries &amp; orders</button>
+  <button type="button" data-view="inbox" aria-controls="inbox-view" aria-pressed="true">Inbox</button>
   <button type="button" data-view="money" aria-controls="money-view" aria-pressed="false">Expenses</button>
   <button type="button" data-view="reports" aria-controls="reports-view" aria-pressed="false">Reports</button>
   <button type="button" data-view="access" aria-controls="access-view" aria-pressed="false" hidden>Access</button>
@@ -54,7 +54,7 @@
   Automatic enquiry acknowledgments and approval/decline emails cannot be sent. Contact the site owner for help. You can still save enquiries and orders.
 </div>
 
-<div class="admin-list-card"><div class="admin-list-toolbar"><div><h2>Enquiries &amp; orders</h2><p class="admin-muted" id="admin-list-caption">Choose an enquiry to review its details and actions.</p></div><div class="admin-list-controls"><label for="admin-search" class="sr-only">Search enquiries</label><input id="admin-search" type="search" maxlength="100" placeholder="Search name or reference" autocomplete="off"></div></div>
+<div class="admin-list-card"><div class="admin-list-toolbar"><div><h2>Enquiries &amp; orders</h2><p class="admin-muted" id="admin-list-caption">Choose an enquiry to review its details and actions.</p></div><div class="admin-list-controls"><label for="admin-search" class="sr-only">Search enquiries</label><input id="admin-search" type="search" maxlength="100" placeholder="Name or enquiry reference" autocomplete="off"></div></div>
 <div class="admin-metrics" id="admin-metrics" role="group" aria-label="Filter by status"></div>
 <div id="admin-owner-delete-tools" class="admin-owner-delete-tools" hidden>
   <label class="admin-owner-select-all"><input id="admin-select-page" type="checkbox"> Select all on this page</label>

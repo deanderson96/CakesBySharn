@@ -68,7 +68,8 @@ def run():
                         assert page.locator("#basket-trigger").is_hidden()
                         assert "Dumbarton" in page.locator(".service-strip").inner_text()
                         from layout_review import review
-                        review(page, "home", width)
+                        page.evaluate("document.querySelector('#menu').scrollIntoView()")
+                        review(page, "menu", width)
                         page.locator('[data-filter="cupcakes"]').click()
                         assert page.locator("#menu-groups [data-add]").count() == 4
                         assert "7-inch" not in page.locator("#menu-groups").inner_text()
@@ -76,6 +77,7 @@ def run():
                         assert "7-inch" in page.locator("#menu-groups").inner_text()
                         page.locator("#menu-groups [data-cake]").click()
                         assert "#enquiry" in page.url
+                        review(page, "enquiry", width)
                         page.locator(".hero [data-cake]").click()
                         assert page.locator("#basket-count").text_content() == "1"
                         assert "£45.00" in page.locator("#basket-total").inner_text()
